@@ -8,3 +8,4 @@ sentence-transformers>=2.6
 torch>=2.2
 textstat>=0.7
 pytest>=8.0
+google-generativeai>=0.5
