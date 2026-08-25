@@ -1,4 +1,4 @@
-from db.models import Business, Competitor, Run
+from db.models import Business, Competitor, Run, GeminiResponseCache
 from db.session import make_session_factory
 
 
@@ -34,3 +34,20 @@ def test_run_stores_report_json():
     stored = session.query(Run).filter_by(business_id=business.id).one()
     assert stored.geo_score == 72.5
     assert stored.report_json == '{"score": 72.5}'
+
+
+def test_gemini_response_cache_enforces_unique_cache_key():
+    Session = make_session_factory("sqlite:///:memory:")
+    session = Session()
+
+    session.add(GeminiResponseCache(cache_key="abc123", response_text="first"))
+    session.commit()
+
+    from sqlalchemy.exc import IntegrityError
+
+    session.add(GeminiResponseCache(cache_key="abc123", response_text="second"))
+    try:
+        session.commit()
+        assert False, "expected IntegrityError on duplicate cache_key"
+    except IntegrityError:
+        session.rollback()

@@ -64,3 +64,12 @@ class ScrapedPageCache(Base):
     # Stored as naive UTC (SQLite does not preserve tzinfo across round-trips even
     # with DateTime(timezone=True) — treat all values here as UTC by convention).
     fetched_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class GeminiResponseCache(Base):
+    __tablename__ = "gemini_response_cache"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    cache_key: Mapped[str] = mapped_column(String(64), unique=True)
+    response_text: Mapped[str] = mapped_column(Text)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
