@@ -24,3 +24,20 @@ def test_classify_geo_signals_uses_classifier_scores_directly():
     assert result["statistical_evidence"] == 0.35
     assert result["authority_citation"] == 0.35
     assert result["faq_content"] == 0.35
+
+
+class _KwargRecordingClassifier:
+    def __init__(self, score: float):
+        self.score = score
+        self.received_multi_label = None
+
+    def __call__(self, text, candidate_labels, multi_label=False):
+        self.received_multi_label = multi_label
+        return {"labels": candidate_labels, "scores": [self.score]}
+
+
+def test_classify_geo_signals_passes_multi_label_true():
+    fake = _KwargRecordingClassifier(score=0.5)
+    classify_geo_signals("Some page text.", classifier=fake)
+
+    assert fake.received_multi_label is True
