@@ -1,3 +1,4 @@
+# scripts/run_training.py
 import sys
 from pathlib import Path
 
@@ -7,8 +8,8 @@ from ml.train_model import load_dataset, save_model, train_and_evaluate
 
 
 def main():
-    X, y = load_dataset()
-    result = train_and_evaluate(X, y)
+    X, y, groups = load_dataset()
+    result = train_and_evaluate(X, y, groups=groups)
     save_model(result["model"], result["metrics"])
 
     print("Training complete.")
@@ -16,6 +17,7 @@ def main():
     if result["metrics"]["auc"] is not None:
         print(f"AUC: {result['metrics']['auc']:.3f}")
     print(f"Confusion matrix: {result['metrics']['confusion_matrix']}")
+    print(f"Class balance: {result['metrics']['class_balance']}")
 
 
 if __name__ == "__main__":
