@@ -16,7 +16,7 @@ def _get_classifier():
 
 
 def classify_geo_signals(text: str, classifier=None) -> dict:
-    classifier = classifier or _get_classifier()
+    classifier = classifier if classifier is not None else _get_classifier()
     scores = {}
     for signal_name, hypothesis in GEO_SIGNAL_LABELS.items():
         result = classifier(text, candidate_labels=[hypothesis], multi_label=True)

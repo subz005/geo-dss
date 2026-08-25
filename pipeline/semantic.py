@@ -19,7 +19,7 @@ def _split_sentences(text: str) -> list[str]:
 
 
 def query_content_alignment(queries: list[str], page_text: str, model=None) -> dict:
-    model = model or _get_model()
+    model = model if model is not None else _get_model()
     sentences = _split_sentences(page_text)
     if not sentences or not queries:
         return {"query_content_alignment": 0.0, "per_query_best_match": {}}
