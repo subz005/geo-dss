@@ -1,6 +1,9 @@
+import logging
 import os
 import time
 from functools import lru_cache
+
+logger = logging.getLogger(__name__)
 
 # Verify this against https://ai.google.dev/gemini-api/docs/models before any live
 # demo — free-tier model availability changes over time and this default may be stale.
@@ -9,13 +12,31 @@ MAX_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 2
 
 
+class _GenAIClientAdapter:
+    def __init__(self, real_client, model_name):
+        self._real_client = real_client
+        self._model_name = model_name
+
+    def generate_content(self, prompt):
+        return self._real_client.models.generate_content(
+            model=self._model_name, contents=prompt
+        )
+
+
 @lru_cache(maxsize=1)
 def _get_client():
-    import google.generativeai as genai
+    from google import genai
 
-    api_key = os.environ["GEMINI_API_KEY"]
-    genai.configure(api_key=api_key)
-    return genai.GenerativeModel(GEMINI_MODEL_NAME)
+    try:
+        api_key = os.environ["GEMINI_API_KEY"]
+    except KeyError as exc:
+        raise RuntimeError(
+            "GEMINI_API_KEY environment variable is not set. Set it before "
+            "calling generate_text() without an injected client."
+        ) from exc
+
+    real_client = genai.Client(api_key=api_key)
+    return _GenAIClientAdapter(real_client, GEMINI_MODEL_NAME)
 
 
 def generate_text(prompt: str, client=None) -> str | None:
@@ -25,10 +46,18 @@ def generate_text(prompt: str, client=None) -> str | None:
         try:
             response = client.generate_content(prompt)
             return response.text
-        except Exception:
+        except Exception as exc:
             if attempt < MAX_RETRIES - 1:
+                logger.warning(
+                    "Gemini call failed (attempt %d/%d): %s",
+                    attempt + 1, MAX_RETRIES, exc,
+                )
                 time.sleep(RETRY_BACKOFF_SECONDS * (attempt + 1))
                 continue
+            logger.error(
+                "Gemini call failed after %d attempts, giving up: %s",
+                MAX_RETRIES, exc,
+            )
             return None
 
     return None
