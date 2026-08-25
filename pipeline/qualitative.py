@@ -1,6 +1,10 @@
+import logging
+
 from pipeline.gemini_client import generate_text
 from pipeline.json_extract import extract_json
-from pipeline.feature_summary import build_feature_summary
+from pipeline.feature_summary import build_feature_summary, SUMMARY_FEATURE_NAMES
+
+logger = logging.getLogger(__name__)
 
 
 def generate_qualitative_analysis(
@@ -10,6 +14,7 @@ def generate_qualitative_analysis(
     generate_fn=generate_text,
 ) -> dict:
     feature_summary = build_feature_summary(features)
+    valid_feature_names = ", ".join(SUMMARY_FEATURE_NAMES)
 
     prompt = (
         f"You are a Generative Engine Optimization (GEO) analyst. Business: "
@@ -20,10 +25,8 @@ def generate_qualitative_analysis(
         '"visibility_explanation": a 2-3 sentence explanation of why this business '
         "has this GEO score, grounded in the feature analysis above.\n"
         '"recommendations": a JSON array of 5 to 7 objects, each with "action" '
-        '(a specific, actionable recommendation) and "target_feature" (the single '
-        "feature name from the analysis above that this action would most improve, "
-        "e.g. faq_content, keyword_coverage, statistical_evidence, "
-        "authority_citation, query_content_alignment).\n"
+        '(a specific, actionable recommendation) and "target_feature" (MUST be '
+        f"exactly one of these feature names: {valid_feature_names}).\n"
         '"content_suggestions": a JSON object with "rewritten_description" (a '
         'GEO-optimized rewrite of the business description), "blog_post_ideas" (a '
         'JSON array of 2-3 blog post title strings), and "faq_pairs" (a JSON array '
@@ -34,6 +37,11 @@ def generate_qualitative_analysis(
     parsed = extract_json(response_text or "")
 
     if parsed is None or not isinstance(parsed, dict):
+        logger.warning(
+            "Gemini response for %s could not be parsed as a JSON object; "
+            "falling back to empty qualitative analysis.",
+            business_name,
+        )
         return {
             "visibility_explanation": None,
             "recommendations": [],
@@ -41,9 +49,23 @@ def generate_qualitative_analysis(
             "raw_response": response_text,
         }
 
+    recommendations = parsed.get("recommendations")
+    if not isinstance(recommendations, list):
+        recommendations = []
+    valid_recommendations = [
+        rec for rec in recommendations
+        if isinstance(rec, dict)
+        and rec.get("action")
+        and rec.get("target_feature") in SUMMARY_FEATURE_NAMES
+    ]
+
+    content_suggestions = parsed.get("content_suggestions")
+    if not isinstance(content_suggestions, dict):
+        content_suggestions = None
+
     return {
         "visibility_explanation": parsed.get("visibility_explanation"),
-        "recommendations": parsed.get("recommendations", []),
-        "content_suggestions": parsed.get("content_suggestions"),
+        "recommendations": valid_recommendations,
+        "content_suggestions": content_suggestions,
         "raw_response": response_text,
     }

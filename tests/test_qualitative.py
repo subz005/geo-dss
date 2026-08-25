@@ -68,5 +68,40 @@ def test_generate_qualitative_analysis_handles_generation_failure():
 
     result = generate_qualitative_analysis("Acme Cams", SAMPLE_FEATURES, 62.0, generate_fn=fake_generate)
 
+    assert result["visibility_explanation"] is None
     assert result["recommendations"] == []
+    assert result["content_suggestions"] is None
     assert result["raw_response"] is None
+
+
+def test_generate_qualitative_analysis_coerces_null_recommendations_to_empty_list():
+    fake_response = (
+        '{"visibility_explanation": "ok", "recommendations": null, '
+        '"content_suggestions": null}'
+    )
+
+    def fake_generate(prompt):
+        return fake_response
+
+    result = generate_qualitative_analysis("Acme Cams", SAMPLE_FEATURES, 62.0, generate_fn=fake_generate)
+
+    assert result["recommendations"] == []
+    assert result["content_suggestions"] is None
+
+
+def test_generate_qualitative_analysis_drops_recommendations_with_invalid_target_feature():
+    fake_response = (
+        '{"visibility_explanation": "ok", '
+        '"recommendations": ['
+        '{"action": "Add FAQ", "target_feature": "faq_content"}, '
+        '{"action": "Improve vibes", "target_feature": "brand_vibes"}'
+        '], "content_suggestions": {}}'
+    )
+
+    def fake_generate(prompt):
+        return fake_response
+
+    result = generate_qualitative_analysis("Acme Cams", SAMPLE_FEATURES, 62.0, generate_fn=fake_generate)
+
+    assert len(result["recommendations"]) == 1
+    assert result["recommendations"][0]["target_feature"] == "faq_content"
