@@ -44,7 +44,7 @@ def test_train_and_evaluate_raises_clear_error_on_single_class_dataset():
     X = np.random.default_rng(1).normal(size=(16, 13))
     y = np.zeros(16, dtype=int)
 
-    with pytest.raises(ValueError, match="only one class"):
+    with pytest.raises(ValueError, match="Collect examples"):
         train_and_evaluate(X, y)
 
 
