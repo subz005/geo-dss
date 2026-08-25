@@ -45,3 +45,18 @@ def test_rank_recommendations_by_uplift_handles_unknown_target_feature_gracefull
     ranked = rank_recommendations_by_uplift(recommendations, features, artifact=artifact)
 
     assert ranked[0]["estimated_uplift"] == 0.0
+
+
+def test_default_feature_improvements_never_regress_already_good_values():
+    from pipeline.uplift import DEFAULT_FEATURE_IMPROVEMENTS
+
+    assert DEFAULT_FEATURE_IMPROVEMENTS["flesch_kincaid_grade"](3.0) == 3.0
+    assert DEFAULT_FEATURE_IMPROVEMENTS["avg_sentence_length"](4.0) == 4.0
+    assert DEFAULT_FEATURE_IMPROVEMENTS["keyword_density"](0.09) == 0.09
+
+
+def test_default_feature_improvements_still_improve_typical_values():
+    from pipeline.uplift import DEFAULT_FEATURE_IMPROVEMENTS
+
+    assert DEFAULT_FEATURE_IMPROVEMENTS["flesch_kincaid_grade"](10.0) == 8.0
+    assert DEFAULT_FEATURE_IMPROVEMENTS["faq_content"](0.0) == 0.5
