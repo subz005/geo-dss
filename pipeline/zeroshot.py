@@ -19,6 +19,6 @@ def classify_geo_signals(text: str, classifier=None) -> dict:
     classifier = classifier or _get_classifier()
     scores = {}
     for signal_name, hypothesis in GEO_SIGNAL_LABELS.items():
-        result = classifier(text, candidate_labels=[hypothesis])
+        result = classifier(text, candidate_labels=[hypothesis], multi_label=True)
         scores[signal_name] = float(result["scores"][0])
     return scores

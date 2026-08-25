@@ -5,7 +5,7 @@ class _FakeClassifier:
     def __init__(self, score: float):
         self.score = score
 
-    def __call__(self, text, candidate_labels):
+    def __call__(self, text, candidate_labels, multi_label=False):
         return {"labels": candidate_labels, "scores": [self.score]}
 
 
