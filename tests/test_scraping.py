@@ -49,3 +49,35 @@ def test_fetch_page_uses_cache_and_skips_second_network_call():
 
     assert first == second
     assert mock_get.call_count == 1
+
+
+def test_fetch_page_preserves_paragraph_breaks():
+    html = "<html><body><p>First paragraph.</p><p>Second paragraph.</p></body></html>"
+    with patch("pipeline.scraping.requests.get", return_value=_mock_response(html)):
+        result = fetch_page("https://example.test/paragraphs")
+
+    assert "\n" in result
+    lines = [line for line in result.split("\n") if line]
+    assert len(lines) >= 2
+
+
+def test_fetch_page_returns_content_even_if_cache_write_fails():
+    Session = make_session_factory("sqlite:///:memory:")
+    session = Session()
+    html = "<html><body><p>Some content.</p></body></html>"
+
+    with patch("pipeline.scraping.requests.get", return_value=_mock_response(html)):
+        with patch.object(session, "commit", side_effect=Exception("db write failed")):
+            result = fetch_page("https://example.test/write-fails", session=session)
+
+    assert result is not None
+    assert "Some content." in result
+
+
+def test_fetch_page_returns_none_if_html_cleaning_raises():
+    html = "<html><body><p>content</p></body></html>"
+    with patch("pipeline.scraping.requests.get", return_value=_mock_response(html)):
+        with patch("pipeline.scraping._clean_html_to_text", side_effect=Exception("parse error")):
+            result = fetch_page("https://example.test/parse-fails")
+
+    assert result is None

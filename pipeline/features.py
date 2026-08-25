@@ -21,11 +21,11 @@ def compute_features(text: str, keywords: list[str] | None = None) -> dict:
     keywords = keywords or []
     words = _tokenize_words(text)
     sentences = _split_sentences(text)
-    paragraphs = _split_paragraphs(text) or ([text] if text.strip() else [])
+    paragraphs = _split_paragraphs(text)
 
     word_count = len(words)
     avg_sentence_length = word_count / len(sentences) if sentences else 0.0
-    paragraph_count = len(paragraphs) if paragraphs else 0
+    paragraph_count = len(paragraphs)
 
     lowered = text.lower()
     keyword_hits = {kw: lowered.count(kw.lower()) for kw in keywords}

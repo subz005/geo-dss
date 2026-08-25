@@ -21,8 +21,10 @@ def _clean_html_to_text(html: str) -> str:
     for tag_name in STRIP_TAGS:
         for tag in soup.find_all(tag_name):
             tag.decompose()
-    text = soup.get_text(separator=" ")
-    text = re.sub(r"\s+", " ", text).strip()
+    text = soup.get_text(separator="\n")
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.split("\n")]
+    lines = [line for line in lines if line]
+    text = "\n".join(lines)
     return text[:MAX_CONTENT_CHARS]
 
 
@@ -39,13 +41,20 @@ def fetch_page(url: str, session: Session | None = None) -> str | None:
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
         response.raise_for_status()
+        content = _clean_html_to_text(response.text)
     except requests.RequestException:
         return None
-
-    content = _clean_html_to_text(response.text)
+    except Exception:
+        # BeautifulSoup parsing on arbitrary real-world HTML is the one other
+        # failure mode here; the global constraint requires this to degrade
+        # to None rather than propagate, same as a network failure.
+        return None
 
     if session is not None:
-        session.add(ScrapedPageCache(url=url, content=content))
-        session.commit()
+        try:
+            session.add(ScrapedPageCache(url=url, content=content))
+            session.commit()
+        except Exception:
+            session.rollback()
 
     return content
