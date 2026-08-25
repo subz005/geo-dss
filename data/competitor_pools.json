@@ -1,18 +1,18 @@
 {
   "electronics": [
-    {"name": "Placeholder Electronics Co", "url": "https://placeholder-electronics.test"},
-    {"name": "Placeholder Gadget Store", "url": "https://placeholder-gadgets.test"}
+    {"name": "Placeholder Electronics Co", "url": "https://placeholder-electronics.test", "keywords": ["electronics", "gadgets", "dashcam"]},
+    {"name": "Placeholder Gadget Store", "url": "https://placeholder-gadgets.test", "keywords": ["electronics", "gadgets", "accessories"]}
   ],
   "cafes": [
-    {"name": "Placeholder Cafe Co", "url": "https://placeholder-cafe.test"},
-    {"name": "Placeholder Coffee House", "url": "https://placeholder-coffeehouse.test"}
+    {"name": "Placeholder Cafe Co", "url": "https://placeholder-cafe.test", "keywords": ["coffee", "cafe", "espresso"]},
+    {"name": "Placeholder Coffee House", "url": "https://placeholder-coffeehouse.test", "keywords": ["coffee", "cafe", "roastery"]}
   ],
   "saas": [
-    {"name": "Placeholder SaaS Co", "url": "https://placeholder-saas.test"},
-    {"name": "Placeholder Cloud Tools", "url": "https://placeholder-cloudtools.test"}
+    {"name": "Placeholder SaaS Co", "url": "https://placeholder-saas.test", "keywords": ["software", "cloud", "business tools"]},
+    {"name": "Placeholder Cloud Tools", "url": "https://placeholder-cloudtools.test", "keywords": ["software", "cloud", "productivity"]}
   ],
   "fashion": [
-    {"name": "Placeholder Fashion Co", "url": "https://placeholder-fashion.test"},
-    {"name": "Placeholder Apparel Store", "url": "https://placeholder-apparel.test"}
+    {"name": "Placeholder Fashion Co", "url": "https://placeholder-fashion.test", "keywords": ["fashion", "clothing", "apparel"]},
+    {"name": "Placeholder Apparel Store", "url": "https://placeholder-apparel.test", "keywords": ["fashion", "clothing", "accessories"]}
   ]
 }
