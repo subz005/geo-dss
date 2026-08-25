@@ -10,13 +10,26 @@ def sanitize_llm_text(text: str | None) -> str:
     if not text:
         return ""
 
-    text = text.replace("&", "&amp;")
     text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"\*(.+?)\*", r"<i>\1</i>", text)
-    text = re.sub(r"<(?!/?[bi]>)[^>]*>", "", text)
 
     return text
+
+
+def _plain_escape(text: str | None) -> str:
+    if not text:
+        return ""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _safe_paragraph(raw_text: str | None, style):
+    sanitized = sanitize_llm_text(raw_text)
+    try:
+        return Paragraph(sanitized, style)
+    except Exception:
+        return Paragraph(_plain_escape(raw_text), style)
 
 
 def generate_pdf_report(report: dict) -> bytes:
@@ -25,36 +38,44 @@ def generate_pdf_report(report: dict) -> bytes:
     styles = getSampleStyleSheet()
     story = []
 
-    story.append(Paragraph(f"GEO Visibility Report: {report.get('business_name', 'Unknown')}", styles["Title"]))
+    story.append(
+        Paragraph(f"GEO Visibility Report: {report.get('business_name', 'Unknown')}", styles["Title"])
+    )
     story.append(Spacer(1, 12))
     story.append(Paragraph(f"Sector: {report.get('sector', '')}", styles["Normal"]))
     story.append(Paragraph(f"Website: {report.get('url', '')}", styles["Normal"]))
     story.append(Spacer(1, 12))
 
-    geo_score = report.get("geo_score", 0.0)
+    geo_score = report.get("geo_score") or 0.0
     story.append(Paragraph(f"GEO Score: {geo_score:.1f} / 100", styles["Heading2"]))
     story.append(Spacer(1, 12))
 
-    explanation = sanitize_llm_text(report.get("visibility_explanation"))
-    if explanation:
+    visibility_explanation = report.get("visibility_explanation")
+    if visibility_explanation:
         story.append(Paragraph("Why this score:", styles["Heading3"]))
-        story.append(Paragraph(explanation, styles["Normal"]))
+        story.append(_safe_paragraph(visibility_explanation, styles["Normal"]))
         story.append(Spacer(1, 12))
 
     recommendations = report.get("recommendations") or []
     if recommendations:
         story.append(Paragraph("Recommendations (ranked by estimated impact):", styles["Heading3"]))
         for rec in recommendations:
-            action = sanitize_llm_text(rec.get("action", ""))
-            uplift = rec.get("estimated_uplift", 0.0)
-            story.append(Paragraph(f"&bull; {action} (est. +{uplift:.1f} points)", styles["Normal"]))
+            uplift = rec.get("estimated_uplift") or 0.0
+            action_raw = rec.get("action", "")
+            action_sanitized = sanitize_llm_text(action_raw)
+            line = f"&bull; {action_sanitized} (est. +{uplift:.1f} points)"
+            try:
+                story.append(Paragraph(line, styles["Normal"]))
+            except Exception:
+                fallback_line = f"&bull; {_plain_escape(action_raw)} (est. +{uplift:.1f} points)"
+                story.append(Paragraph(fallback_line, styles["Normal"]))
         story.append(Spacer(1, 12))
 
     content_suggestions = report.get("content_suggestions") or {}
-    rewritten = sanitize_llm_text(content_suggestions.get("rewritten_description"))
-    if rewritten:
+    rewritten_raw = content_suggestions.get("rewritten_description")
+    if rewritten_raw:
         story.append(Paragraph("Suggested description rewrite:", styles["Heading3"]))
-        story.append(Paragraph(rewritten, styles["Normal"]))
+        story.append(_safe_paragraph(rewritten_raw, styles["Normal"]))
 
     doc.build(story)
     return buffer.getvalue()

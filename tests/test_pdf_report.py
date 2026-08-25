@@ -47,3 +47,48 @@ def test_generate_pdf_report_handles_missing_optional_fields_gracefully():
     pdf_bytes = generate_pdf_report(report)
 
     assert pdf_bytes.startswith(b"%PDF")
+
+
+def test_sanitize_llm_text_escapes_literal_angle_brackets_without_data_loss():
+    result = sanitize_llm_text("Compare A < B and C > D forms")
+
+    assert "&lt;" in result
+    assert "&gt;" in result
+    assert "< B and C >" not in result
+    assert "B and C" in result
+
+
+def test_generate_pdf_report_does_not_crash_on_crossing_emphasis_markdown():
+    report = {
+        "business_name": "Acme Cams",
+        "geo_score": 50.0,
+        "visibility_explanation": "**bold *italic** end*",
+    }
+
+    pdf_bytes = generate_pdf_report(report)
+
+    assert pdf_bytes.startswith(b"%PDF")
+
+
+def test_generate_pdf_report_does_not_crash_on_unpaired_literal_tags():
+    report = {
+        "business_name": "Acme Cams",
+        "geo_score": 50.0,
+        "visibility_explanation": "Consider wrapping key terms in <b>bold tags for emphasis",
+    }
+
+    pdf_bytes = generate_pdf_report(report)
+
+    assert pdf_bytes.startswith(b"%PDF")
+
+
+def test_generate_pdf_report_handles_none_valued_geo_score_and_uplift():
+    report = {
+        "business_name": "Acme Cams",
+        "geo_score": None,
+        "recommendations": [{"action": "Add FAQ", "estimated_uplift": None}],
+    }
+
+    pdf_bytes = generate_pdf_report(report)
+
+    assert pdf_bytes.startswith(b"%PDF")
