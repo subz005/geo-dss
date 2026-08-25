@@ -63,3 +63,44 @@ def test_write_dataset_csv_produces_correct_header_and_rows():
     assert rows[0][:4] == ["business_name", "sector", "query", "label"]
     assert rows[1][:4] == ["Acme Cams", "electronics", "best dashcam", "1"]
     assert len(rows[1]) == 4 + 13
+
+
+def test_collect_all_examples_continues_after_one_business_raises():
+    pools = {
+        "electronics": [
+            {"url": "https://acme.test"},
+            {"name": "Rival Cams", "url": "https://rival.test", "keywords": []},
+        ],
+    }
+    templates = {"electronics": ["best dashcam"]}
+
+    def flaky_build_example(business, competitors, query, session=None):
+        if "name" not in business:
+            raise KeyError("name")
+        return {
+            "business_name": business["name"],
+            "sector": business["sector"],
+            "query": query,
+            "label": 1,
+            "feature_vector": [0.0] * 13,
+        }
+
+    examples = collect_all_examples(pools=pools, templates=templates, build_example_fn=flaky_build_example)
+
+    assert len(examples) == 1
+    assert examples[0]["business_name"] == "Rival Cams"
+
+
+def test_write_dataset_csv_creates_parent_directory_if_missing():
+    examples = [
+        {
+            "business_name": "Acme Cams", "sector": "electronics",
+            "query": "best dashcam", "label": 1, "feature_vector": list(range(13)),
+        },
+    ]
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        path = Path(tmp_dir) / "nested" / "dataset.csv"
+        write_dataset_csv(examples, path=path)
+
+        assert path.exists()
