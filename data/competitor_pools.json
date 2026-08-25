@@ -1,0 +1,18 @@
+{
+  "electronics": [
+    {"name": "Placeholder Electronics Co", "url": "https://placeholder-electronics.test"},
+    {"name": "Placeholder Gadget Store", "url": "https://placeholder-gadgets.test"}
+  ],
+  "cafes": [
+    {"name": "Placeholder Cafe Co", "url": "https://placeholder-cafe.test"},
+    {"name": "Placeholder Coffee House", "url": "https://placeholder-coffeehouse.test"}
+  ],
+  "saas": [
+    {"name": "Placeholder SaaS Co", "url": "https://placeholder-saas.test"},
+    {"name": "Placeholder Cloud Tools", "url": "https://placeholder-cloudtools.test"}
+  ],
+  "fashion": [
+    {"name": "Placeholder Fashion Co", "url": "https://placeholder-fashion.test"},
+    {"name": "Placeholder Apparel Store", "url": "https://placeholder-apparel.test"}
+  ]
+}
