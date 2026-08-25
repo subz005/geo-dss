@@ -11,25 +11,34 @@ def run_stability_check(
     generate_fn=generate_text,
 ) -> dict:
     mention_count = 0
+    failed_sample_count = 0
     responses = []
 
+    prompt = (
+        f'A consumer is searching for recommendations. Query: "{query}"\n'
+        "Provide a natural, conversational recommendation response as if you were "
+        "a helpful AI assistant recommending real businesses/products."
+    )
+
     for _ in range(sample_count):
-        prompt = (
-            f'A consumer is searching for recommendations. Query: "{query}"\n'
-            "Provide a natural, conversational recommendation response as if you were "
-            "a helpful AI assistant recommending real businesses/products."
-        )
         response_text = generate_fn(prompt)
         responses.append(response_text)
-        if is_business_mentioned(response_text or "", business_name):
+        if response_text is None:
+            failed_sample_count += 1
+            continue
+        if is_business_mentioned(response_text, business_name):
             mention_count += 1
 
-    consistency_score = mention_count / sample_count if sample_count else 0.0
+    successful_sample_count = sample_count - failed_sample_count
+    consistency_score = (
+        mention_count / successful_sample_count if successful_sample_count else 0.0
+    )
 
     return {
         "query": query,
         "sample_count": sample_count,
         "mention_count": mention_count,
+        "failed_sample_count": failed_sample_count,
         "consistency_score": consistency_score,
         "responses": responses,
     }
