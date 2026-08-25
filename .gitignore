@@ -1,1 +1,6 @@
 .worktrees/
+__pycache__/
+*.pyc
+.venv/
+*.db
+models/*.joblib
