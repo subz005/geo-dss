@@ -40,7 +40,14 @@ def _get_client():
 
 
 def generate_text(prompt: str, client=None) -> str | None:
-    client = client if client is not None else _get_client()
+    if client is None:
+        try:
+            client = _get_client()
+        except RuntimeError as exc:
+            logger.warning(
+                "Gemini client unavailable, returning None: %s", exc,
+            )
+            return None
 
     for attempt in range(MAX_RETRIES):
         try:
