@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from pipeline.gemini_cache import cached_generate_text
 from db.session import make_session_factory
 
@@ -62,3 +64,16 @@ def test_cached_generate_text_different_prompts_get_different_cache_entries():
     cached_generate_text("prompt B", session=session, generate_fn=fake_generate)
 
     assert call_count["count"] == 2
+
+
+def test_cached_generate_text_survives_cache_write_failure():
+    Session = make_session_factory("sqlite:///:memory:")
+    session = Session()
+
+    def fake_generate(prompt):
+        return "a fresh response"
+
+    with patch.object(session, "commit", side_effect=RuntimeError("simulated db failure")):
+        result = cached_generate_text("test prompt", session=session, generate_fn=fake_generate)
+
+    assert result == "a fresh response"
