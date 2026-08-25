@@ -40,3 +40,23 @@ def test_extract_json_returns_none_for_unparseable_text():
 def test_extract_json_returns_none_for_empty_or_none_text():
     assert extract_json("") is None
     assert extract_json(None) is None
+
+
+def test_extract_json_prefers_largest_valid_json_blob_when_multiple_present():
+    text = (
+        'Config example: {"key": "value"}\n'
+        'Recommendations:\n'
+        '["Add FAQ section", "Cite sources", "Improve readability"]'
+    )
+
+    result = extract_json(text)
+
+    assert result == ["Add FAQ section", "Cite sources", "Improve readability"]
+
+
+def test_extract_json_handles_nested_object_correctly():
+    text = 'Result: {"outer": {"inner": 1, "list": [1, 2, 3]}, "flag": true}'
+
+    result = extract_json(text)
+
+    assert result == {"outer": {"inner": 1, "list": [1, 2, 3]}, "flag": True}
