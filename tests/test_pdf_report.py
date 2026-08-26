@@ -92,3 +92,16 @@ def test_generate_pdf_report_handles_none_valued_geo_score_and_uplift():
     pdf_bytes = generate_pdf_report(report)
 
     assert pdf_bytes.startswith(b"%PDF")
+
+
+def test_generate_pdf_report_does_not_crash_on_unsanitized_business_fields():
+    report = {
+        "business_name": "Bob's <Cameras & Co",
+        "sector": "elec<tronics",
+        "url": "http://x/<a",
+        "geo_score": 50.0,
+    }
+
+    pdf_bytes = generate_pdf_report(report)
+
+    assert pdf_bytes.startswith(b"%PDF")

@@ -38,12 +38,14 @@ def generate_pdf_report(report: dict) -> bytes:
     styles = getSampleStyleSheet()
     story = []
 
-    story.append(
-        Paragraph(f"GEO Visibility Report: {report.get('business_name', 'Unknown')}", styles["Title"])
-    )
+    business_name_escaped = _plain_escape(report.get("business_name") or "Unknown")
+    sector_escaped = _plain_escape(report.get("sector") or "")
+    url_escaped = _plain_escape(report.get("url") or "")
+
+    story.append(Paragraph(f"GEO Visibility Report: {business_name_escaped}", styles["Title"]))
     story.append(Spacer(1, 12))
-    story.append(Paragraph(f"Sector: {report.get('sector', '')}", styles["Normal"]))
-    story.append(Paragraph(f"Website: {report.get('url', '')}", styles["Normal"]))
+    story.append(Paragraph(f"Sector: {sector_escaped}", styles["Normal"]))
+    story.append(Paragraph(f"Website: {url_escaped}", styles["Normal"]))
     story.append(Spacer(1, 12))
 
     geo_score = report.get("geo_score") or 0.0
