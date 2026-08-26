@@ -44,6 +44,11 @@ def render_analysis_page(session):
     st.subheader("Score Breakdown")
     feature_rows = [r for r in report["explanation"] if r["feature"] != "baseline"]
     if feature_rows:
+        st.caption(
+            "Bars show each feature's log-odds contribution to the model's "
+            "prediction, not GEO score points directly. Positive bars push the "
+            "score up; negative bars pull it down."
+        )
         st.bar_chart({row["feature"]: row["contribution"] for row in feature_rows[:8]})
 
     st.subheader("Recommendations (ranked by estimated impact)")
