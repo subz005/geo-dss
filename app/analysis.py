@@ -28,6 +28,7 @@ def render_analysis_page(session):
                     session=session,
                 )
             except Exception as exc:
+                session.rollback()
                 st.error(f"Analysis failed: {exc}")
                 return
 
