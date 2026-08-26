@@ -3,6 +3,13 @@ import os
 import time
 from functools import lru_cache
 
+from dotenv import load_dotenv
+
+# Load GEMINI_API_KEY from a local .env file if one exists, so the key can be
+# configured once instead of being re-exported in every new shell. A real
+# environment variable, if already set, always wins over the .env file.
+load_dotenv(override=False)
+
 logger = logging.getLogger(__name__)
 
 # Verify this against https://ai.google.dev/gemini-api/docs/models before any live

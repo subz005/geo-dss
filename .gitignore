@@ -6,3 +6,4 @@ __pycache__/
 models/*.joblib
 models/*.json
 data/training_dataset.csv
+.env
