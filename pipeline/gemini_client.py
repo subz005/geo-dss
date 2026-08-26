@@ -14,7 +14,9 @@ logger = logging.getLogger(__name__)
 
 # Verify this against https://ai.google.dev/gemini-api/docs/models before any live
 # demo — free-tier model availability changes over time and this default may be stale.
-GEMINI_MODEL_NAME = "gemini-2.5-flash"
+# 2026-08-26: gemini-2.5-flash began returning 404 for new API keys ("no longer
+# available to new users"); Google's own error directed callers to gemini-3.6-flash.
+GEMINI_MODEL_NAME = "gemini-3.6-flash"
 MAX_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 2
 
