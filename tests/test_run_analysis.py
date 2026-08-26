@@ -117,3 +117,33 @@ def test_run_full_analysis_handles_total_generation_failure_gracefully():
     assert 0.0 <= report["geo_score"] <= 100.0
     assert report["visibility_explanation"] is None
     assert report["recommendations"] == []
+
+
+def test_run_full_analysis_reuses_existing_business_across_runs():
+    Session = make_session_factory("sqlite:///:memory:")
+    session = Session()
+    artifact = {"model": _FakePipeline(), "feature_names": ["f"] * 13}
+    pools = {"electronics": []}
+
+    report1 = run_full_analysis(
+        business_name="Acme Cams", sector="electronics", url="https://acme.test",
+        description="desc", keywords=[], queries=["best dashcam"],
+        session=session, pools=pools, fetch_fn=_fake_fetch, generate_fn=_fake_generate,
+        zeroshot_classifier=_FakeClassifier(), semantic_model=_FakeSemanticModel(),
+        artifact=artifact,
+    )
+    report2 = run_full_analysis(
+        business_name="Acme Cams", sector="electronics", url="https://acme.test",
+        description="desc", keywords=[], queries=["best dashcam"],
+        session=session, pools=pools, fetch_fn=_fake_fetch, generate_fn=_fake_generate,
+        zeroshot_classifier=_FakeClassifier(), semantic_model=_FakeSemanticModel(),
+        artifact=artifact,
+    )
+
+    assert report1["business_id"] == report2["business_id"]
+    assert report1["run_id"] != report2["run_id"]
+
+    from pipeline.history import get_run_history
+
+    history = get_run_history(report2["business_id"], session)
+    assert len(history) == 2
