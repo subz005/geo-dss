@@ -1,18 +1,31 @@
 {
   "electronics": [
-    {"name": "Placeholder Electronics Co", "url": "https://placeholder-electronics.test", "keywords": ["electronics", "gadgets", "dashcam"]},
-    {"name": "Placeholder Gadget Store", "url": "https://placeholder-gadgets.test", "keywords": ["electronics", "gadgets", "accessories"]}
+    {"name": "Senheng", "url": "https://www.senheng.com.my", "keywords": ["electronics", "home appliances", "smartphone"]},
+    {"name": "Courts Malaysia", "url": "https://www.courts.com.my", "keywords": ["electronics", "home appliances", "furniture"]},
+    {"name": "Machines", "url": "https://www.machines.com.my", "keywords": ["apple", "electronics", "gadgets"]},
+    {"name": "DirectD", "url": "https://www.directd.com.my", "keywords": ["electronics", "smartphone", "gadgets"]},
+    {"name": "ViewNet", "url": "https://www.viewnet.com.my", "keywords": ["computer", "pc components", "gaming"]},
+    {"name": "Ideal Tech", "url": "https://www.idealtech.com.my", "keywords": ["computer", "pc components", "gaming"]},
+    {"name": "PC Image", "url": "https://www.pcimage.com.my", "keywords": ["computer", "laptop", "pc components"]}
   ],
   "cafes": [
-    {"name": "Placeholder Cafe Co", "url": "https://placeholder-cafe.test", "keywords": ["coffee", "cafe", "espresso"]},
-    {"name": "Placeholder Coffee House", "url": "https://placeholder-coffeehouse.test", "keywords": ["coffee", "cafe", "roastery"]}
+    {"name": "Common Man Coffee Roasters", "url": "https://commonmancoffeeroasters.com", "keywords": ["coffee", "cafe", "specialty coffee"]},
+    {"name": "Artisan Roast", "url": "https://www.artisanroast.com.my", "keywords": ["coffee", "cafe", "roastery"]},
+    {"name": "OldTown White Coffee", "url": "https://www.oldtown.com.my", "keywords": ["coffee", "cafe", "white coffee"]},
+    {"name": "Feeka Coffee Roasters", "url": "https://www.feekacoffee.com", "keywords": ["coffee", "cafe", "espresso"]}
   ],
   "saas": [
-    {"name": "Placeholder SaaS Co", "url": "https://placeholder-saas.test", "keywords": ["software", "cloud", "business tools"]},
-    {"name": "Placeholder Cloud Tools", "url": "https://placeholder-cloudtools.test", "keywords": ["software", "cloud", "productivity"]}
+    {"name": "StoreHub", "url": "https://www.storehub.com", "keywords": ["software", "point of sale", "business tools"]},
+    {"name": "EasyStore", "url": "https://www.easystore.co", "keywords": ["software", "ecommerce", "online store"]},
+    {"name": "Kakitangan", "url": "https://www.kakitangan.com", "keywords": ["software", "hr", "payroll"]},
+    {"name": "Piktochart", "url": "https://piktochart.com", "keywords": ["software", "design", "infographic"]},
+    {"name": "Supahands", "url": "https://www.supahands.com", "keywords": ["software", "outsourcing", "data annotation"]}
   ],
   "fashion": [
-    {"name": "Placeholder Fashion Co", "url": "https://placeholder-fashion.test", "keywords": ["fashion", "clothing", "apparel"]},
-    {"name": "Placeholder Apparel Store", "url": "https://placeholder-apparel.test", "keywords": ["fashion", "clothing", "accessories"]}
+    {"name": "FashionValet", "url": "https://www.fashionvalet.com", "keywords": ["fashion", "clothing", "modest wear"]},
+    {"name": "PopLook", "url": "https://www.poplook.com", "keywords": ["fashion", "clothing", "modest wear"]},
+    {"name": "Padini", "url": "https://www.padini.com", "keywords": ["fashion", "clothing", "apparel"]},
+    {"name": "Nichii", "url": "https://www.nichii.com.my", "keywords": ["fashion", "clothing", "dresses"]},
+    {"name": "Brands Outlet", "url": "https://www.brandsoutlet.com.my", "keywords": ["fashion", "clothing", "affordable"]}
   ]
 }
