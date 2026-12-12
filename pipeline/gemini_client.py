@@ -21,6 +21,18 @@ MAX_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 2
 
 
+class QuotaExhaustedError(Exception):
+    """Raised when the API reports the daily request quota is exhausted.
+
+    Distinct from a transient failure: retrying a per-day quota within
+    seconds is pointless, and treating it like any other error causes
+    callers that loop over many examples (e.g. collect_all_examples) to
+    burn through every remaining example retrying and failing identically,
+    wasting minutes for no benefit. Raising this immediately, without
+    retrying, lets a caller stop a whole batch run right away instead.
+    """
+
+
 class _GenAIClientAdapter:
     def __init__(self, real_client, model_name):
         self._real_client = real_client
@@ -63,6 +75,9 @@ def generate_text(prompt: str, client=None) -> str | None:
             response = client.generate_content(prompt)
             return response.text
         except Exception as exc:
+            if "RESOURCE_EXHAUSTED" in str(exc):
+                logger.error("Gemini daily quota exhausted, stopping immediately: %s", exc)
+                raise QuotaExhaustedError(str(exc)) from exc
             if attempt < MAX_RETRIES - 1:
                 logger.warning(
                     "Gemini call failed (attempt %d/%d): %s",

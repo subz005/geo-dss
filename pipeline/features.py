@@ -1,4 +1,17 @@
+import os
 import re
+from pathlib import Path
+
+# textstat's readability metrics need NLTK's cmudict corpus for syllable
+# counting. Recent NLTK releases sandbox corpus file access to explicitly
+# configured data directories (see nltk/pathsec.py's _get_allowed_roots,
+# which reads this exact env var) — without this, the default per-user
+# nltk_data location isn't trusted and cmudict.dict() raises a
+# PermissionError. Pointing NLTK_DATA at a project-local directory keeps the
+# corpus (and its download) inside a directory NLTK's own sandbox already
+# trusts, with no machine-wide configuration required. Must be set before
+# importing textstat, since that's what triggers nltk's own default-path setup.
+os.environ.setdefault("NLTK_DATA", str(Path(__file__).resolve().parent.parent / ".nltk_data"))
 
 import textstat
 

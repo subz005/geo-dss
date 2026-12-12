@@ -1,41 +1,37 @@
-import numpy as np
-
 from pipeline.rescore import rescore_with_overrides
-
-
-class _FakeModel:
-    def predict_proba(self, X):
-        total = X.sum()
-        probability = min(max(total / 100.0, 0.0), 1.0)
-        return np.array([[1 - probability, probability]])
 
 
 def _base_features() -> dict:
     return {
-        name: 0.0
-        for name in [
-            "word_count", "avg_sentence_length", "paragraph_count", "total_keyword_hits",
-            "unique_keywords_hit", "keyword_density", "keyword_coverage",
-            "flesch_kincaid_grade", "topical_fit_score", "statistical_evidence",
-            "authority_citation", "faq_content", "query_content_alignment",
-        ]
+        "word_count": 100.0,
+        "avg_sentence_length": 10.0,
+        "paragraph_count": 2.0,
+        "flesch_kincaid_grade": 5.0,
+        "keyword_coverage": 0.1,
+        "keyword_density": 0.005,
+        "keyword_relevance": {"dashcam": 0.1},
+        "topical_fit_score": 0.1,
+        "statistical_evidence": 0.1,
+        "authority_citation": 0.1,
+        "faq_content": 0.0,
+        "query_content_alignment": 0.1,
+        "competitor_word_count_ratio": 0.2,
+        "competitor_keyword_density_ratio": 0.2,
     }
 
 
 def test_rescore_with_overrides_applies_change_and_recomputes_score():
-    artifact = {"model": _FakeModel()}
     base_features = _base_features()
 
-    base_score = rescore_with_overrides(base_features, {}, artifact=artifact)
-    improved_score = rescore_with_overrides(base_features, {"word_count": 50.0}, artifact=artifact)
+    base_score = rescore_with_overrides(base_features, {})
+    improved_score = rescore_with_overrides(base_features, {"word_count": 800.0})
 
     assert improved_score > base_score
 
 
 def test_rescore_with_overrides_does_not_mutate_original_features():
-    artifact = {"model": _FakeModel()}
     base_features = _base_features()
 
-    rescore_with_overrides(base_features, {"word_count": 50.0}, artifact=artifact)
+    rescore_with_overrides(base_features, {"word_count": 800.0})
 
-    assert base_features["word_count"] == 0.0
+    assert base_features["word_count"] == 100.0

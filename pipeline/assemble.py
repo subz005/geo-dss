@@ -1,25 +1,41 @@
 import numpy as np
 
 from pipeline.features import compute_features
+from pipeline.scoring import score_components
 from pipeline.tfidf import fit_corpus, keyword_relevance_scores, topical_fit_score
 from pipeline.zeroshot import classify_geo_signals
 from pipeline.semantic import query_content_alignment
 
+# The same five [0, 1] sub-component scores pipeline.scoring's asserted
+# weighted formula combines (content_volume, keyword_coverage, ...). Used as
+# the ML training pipeline's input vector (see ml/train_model.py) so a
+# trained model's learned weights are directly comparable to the asserted
+# 20/20/15/15/30 weights — same five inputs, two different ways of combining
+# them, which is the whole point of the validation study.
 MODEL_FEATURE_NAMES = (
-    "word_count",
-    "avg_sentence_length",
-    "paragraph_count",
-    "total_keyword_hits",
-    "unique_keywords_hit",
-    "keyword_density",
-    "keyword_coverage",
-    "flesch_kincaid_grade",
-    "topical_fit_score",
-    "statistical_evidence",
-    "authority_citation",
-    "faq_content",
-    "query_content_alignment",
+    "content_volume", "keyword_coverage", "keyword_density",
+    "content_structure", "competitive_edge",
 )
+
+
+def to_model_vector(features: dict) -> np.ndarray:
+    """Converts a raw feature dict (as returned by build_feature_vector) into
+    the fixed-order numeric vector the training pipeline expects — the same
+    five sub-component scores pipeline.scoring.compute_geo_score weights."""
+    components = score_components(features)
+    return np.array([components[name] for name in MODEL_FEATURE_NAMES], dtype=float)
+
+
+def _competitor_ratio(business_value: float, competitor_avg: float) -> float:
+    """Squash a business-vs-competitor-average ratio into [0, 1].
+
+    Matching the competitor average maps to 0.5; doubling it (or more) maps
+    to 1.0; having no competitor data to compare against maps to 0.5 (neutral
+    — neither an advantage nor a penalty).
+    """
+    if competitor_avg <= 0:
+        return 0.5
+    return min(business_value / competitor_avg / 2.0, 1.0)
 
 
 def build_feature_vector(
@@ -29,22 +45,32 @@ def build_feature_vector(
     queries: list[str],
     zeroshot_classifier=None,
     semantic_model=None,
+    competitor_names: list[str] | None = None,
 ) -> dict:
     """Assemble the full GEO feature vector for one business's analysis run.
 
-    Returns a dict with two kinds of entries: scalar numeric features (see
-    MODEL_FEATURE_NAMES for the fixed-order subset consumed by the trained
-    model) and variable-cardinality nested dicts (keyword_hits,
-    keyword_relevance, per_query_best_match) kept for UI/explainability but
-    NOT part of the model's fixed-order input vector. Use to_model_vector()
-    to extract the model-ready numeric array from this dict.
+    Combines rule-based text statistics with three ML techniques run at
+    inference time — TF-IDF fit per-business over the competitive corpus,
+    zero-shot NLI classification of GEO content signals, and sentence-
+    transformer semantic alignment between customer queries and page content
+    — per the Investigation Report's scoring pipeline design (section 2.3.3).
+    pipeline.scoring consumes this dict directly to compute the weighted
+    composite GEO score.
 
     Falsy business_text is treated as empty (not an error); falsy entries in
     competitor_texts are dropped (a failed competitor scrape must not abort
-    the run, per spec section 10).
+    the run, per spec section 10). If competitor_names is given (same length
+    and order as competitor_texts), the surviving names are paired with their
+    text's computed features in the returned "competitor_details" list, for
+    the competitor comparison table in the UI.
     """
     business_text = business_text or ""
-    competitor_texts = [text for text in competitor_texts if text]
+    if competitor_names is None:
+        competitor_names = [None] * len(competitor_texts)
+    surviving = [
+        (name, text) for name, text in zip(competitor_names, competitor_texts) if text
+    ]
+    competitor_texts = [text for _, text in surviving]
 
     rule_features = compute_features(business_text, keywords=keywords)
 
@@ -66,21 +92,43 @@ def build_feature_vector(
     geo_signal_scores = classify_geo_signals(business_text, classifier=zeroshot_classifier)
     semantic_scores = query_content_alignment(queries, business_text, model=semantic_model)
 
+    competitor_rule_features = [
+        compute_features(text, keywords=keywords) for text in competitor_texts
+    ]
+    competitor_details = [
+        {
+            "name": name,
+            "word_count": f["word_count"],
+            "keyword_density": f["keyword_density"],
+            "keyword_coverage": f["keyword_coverage"],
+        }
+        for (name, _), f in zip(surviving, competitor_rule_features)
+    ]
+    if competitor_rule_features:
+        competitor_avg_word_count = sum(
+            f["word_count"] for f in competitor_rule_features
+        ) / len(competitor_rule_features)
+        competitor_avg_keyword_density = sum(
+            f["keyword_density"] for f in competitor_rule_features
+        ) / len(competitor_rule_features)
+    else:
+        competitor_avg_word_count = 0.0
+        competitor_avg_keyword_density = 0.0
+
+    competitive_ratios = {
+        "competitor_word_count_ratio": _competitor_ratio(
+            rule_features["word_count"], competitor_avg_word_count
+        ),
+        "competitor_keyword_density_ratio": _competitor_ratio(
+            rule_features["keyword_density"], competitor_avg_keyword_density
+        ),
+    }
+
     return {
         **rule_features,
         **tfidf_features,
         **geo_signal_scores,
         **semantic_scores,
+        **competitive_ratios,
+        "competitor_details": competitor_details,
     }
-
-
-def to_model_vector(features: dict) -> np.ndarray:
-    """Extract the fixed-order numeric feature array a trained model consumes.
-
-    Pulls exactly the scalar entries named in MODEL_FEATURE_NAMES, in that
-    order, from a dict produced by build_feature_vector. The nested dict
-    entries (keyword_hits, keyword_relevance, per_query_best_match) are
-    intentionally excluded — they're variable-cardinality and belong to the
-    UI/explainability surface, not the model's fixed-order input.
-    """
-    return np.array([features[name] for name in MODEL_FEATURE_NAMES], dtype=float)

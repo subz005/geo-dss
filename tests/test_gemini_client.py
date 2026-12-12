@@ -1,6 +1,8 @@
 from unittest.mock import patch
 
-from pipeline.gemini_client import generate_text, MAX_RETRIES
+import pytest
+
+from pipeline.gemini_client import QuotaExhaustedError, generate_text, MAX_RETRIES
 
 
 class _FakeResponse:
@@ -47,3 +49,26 @@ def test_generate_text_returns_none_after_exhausting_retries():
 
     assert result is None
     assert fake_client.call_count == MAX_RETRIES
+
+
+class _QuotaExhaustedClient:
+    def __init__(self):
+        self.call_count = 0
+
+    def generate_content(self, prompt):
+        self.call_count += 1
+        raise RuntimeError(
+            "429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'status': 'RESOURCE_EXHAUSTED'}}"
+        )
+
+
+def test_generate_text_raises_quota_exhausted_error_immediately_without_retrying():
+    fake_client = _QuotaExhaustedClient()
+
+    with patch("pipeline.gemini_client.time.sleep") as fake_sleep:
+        with pytest.raises(QuotaExhaustedError):
+            generate_text("test prompt", client=fake_client)
+        fake_sleep.assert_not_called()
+
+    # no retries burned on a daily quota -- retrying within seconds cannot help
+    assert fake_client.call_count == 1

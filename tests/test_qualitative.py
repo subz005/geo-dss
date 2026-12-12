@@ -1,3 +1,4 @@
+from pipeline.gemini_client import QuotaExhaustedError
 from pipeline.qualitative import generate_qualitative_analysis
 
 
@@ -65,6 +66,18 @@ def test_generate_qualitative_analysis_falls_back_gracefully_on_unparseable_resp
 def test_generate_qualitative_analysis_handles_generation_failure():
     def fake_generate(prompt):
         return None
+
+    result = generate_qualitative_analysis("Acme Cams", SAMPLE_FEATURES, 62.0, generate_fn=fake_generate)
+
+    assert result["visibility_explanation"] is None
+    assert result["recommendations"] == []
+    assert result["content_suggestions"] is None
+    assert result["raw_response"] is None
+
+
+def test_generate_qualitative_analysis_degrades_gracefully_on_quota_exhausted():
+    def fake_generate(prompt):
+        raise QuotaExhaustedError("429 RESOURCE_EXHAUSTED")
 
     result = generate_qualitative_analysis("Acme Cams", SAMPLE_FEATURES, 62.0, generate_fn=fake_generate)
 

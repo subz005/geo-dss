@@ -16,30 +16,6 @@ class _FakeSemanticModel:
         return np.ones((len(texts), 2))
 
 
-class _FakeLogisticRegression:
-    coef_ = np.zeros((1, 13))
-    intercept_ = np.array([0.0])
-
-    def predict_proba(self, X):
-        return np.array([[0.4, 0.6]])
-
-
-class _FakeScaler:
-    def transform(self, X):
-        return X
-
-
-class _FakePipeline:
-    def __init__(self):
-        self._steps = [_FakeScaler(), _FakeLogisticRegression()]
-
-    def __getitem__(self, index):
-        return self._steps[index]
-
-    def predict_proba(self, X):
-        return self._steps[-1].predict_proba(X)
-
-
 def _fake_fetch(url, session=None):
     return "We sell great products with excellent customer service and detailed FAQs."
 
@@ -58,7 +34,6 @@ def _fake_generate(prompt):
 def test_run_full_analysis_produces_report_and_persists_to_db():
     Session = make_session_factory("sqlite:///:memory:")
     session = Session()
-    artifact = {"model": _FakePipeline(), "feature_names": ["f"] * 13}
     pools = {"electronics": [{"name": "Rival Cams", "url": "https://rival.test", "keywords": []}]}
 
     report = run_full_analysis(
@@ -74,15 +49,20 @@ def test_run_full_analysis_produces_report_and_persists_to_db():
         generate_fn=_fake_generate,
         zeroshot_classifier=_FakeClassifier(),
         semantic_model=_FakeSemanticModel(),
-        artifact=artifact,
     )
 
     assert 0.0 <= report["geo_score"] <= 100.0
+    assert report["category"] in {"Excellent", "Good", "Average", "Below Average", "Poor"}
+    assert 0.0 <= report["ai_visibility_estimate"] <= 10.0
     assert report["visibility_explanation"] == "Decent visibility."
     assert len(report["recommendations"]) == 1
     assert "estimated_uplift" in report["recommendations"][0]
     assert report["run_id"] is not None
     assert "features" in report
+    assert report["score_meaning"]
+    assert len(report["competitor_analysis"]) == 2  # target business + Rival Cams
+    assert report["competitor_analysis"][0]["name"] == "Acme Cams"
+    assert report["competitor_analysis"][0]["is_target"] is True
 
     stored_business = session.query(Business).filter_by(name="Acme Cams").one()
     stored_run = session.query(Run).filter_by(business_id=stored_business.id).one()
@@ -92,7 +72,6 @@ def test_run_full_analysis_produces_report_and_persists_to_db():
 def test_run_full_analysis_handles_total_generation_failure_gracefully():
     Session = make_session_factory("sqlite:///:memory:")
     session = Session()
-    artifact = {"model": _FakePipeline(), "feature_names": ["f"] * 13}
     pools = {"electronics": []}
 
     def failing_generate(prompt):
@@ -111,7 +90,6 @@ def test_run_full_analysis_handles_total_generation_failure_gracefully():
         generate_fn=failing_generate,
         zeroshot_classifier=_FakeClassifier(),
         semantic_model=_FakeSemanticModel(),
-        artifact=artifact,
     )
 
     assert 0.0 <= report["geo_score"] <= 100.0
@@ -122,7 +100,6 @@ def test_run_full_analysis_handles_total_generation_failure_gracefully():
 def test_run_full_analysis_reuses_existing_business_across_runs():
     Session = make_session_factory("sqlite:///:memory:")
     session = Session()
-    artifact = {"model": _FakePipeline(), "feature_names": ["f"] * 13}
     pools = {"electronics": []}
 
     report1 = run_full_analysis(
@@ -130,14 +107,12 @@ def test_run_full_analysis_reuses_existing_business_across_runs():
         description="desc", keywords=[], queries=["best dashcam"],
         session=session, pools=pools, fetch_fn=_fake_fetch, generate_fn=_fake_generate,
         zeroshot_classifier=_FakeClassifier(), semantic_model=_FakeSemanticModel(),
-        artifact=artifact,
     )
     report2 = run_full_analysis(
         business_name="Acme Cams", sector="electronics", url="https://acme.test",
         description="desc", keywords=[], queries=["best dashcam"],
         session=session, pools=pools, fetch_fn=_fake_fetch, generate_fn=_fake_generate,
         zeroshot_classifier=_FakeClassifier(), semantic_model=_FakeSemanticModel(),
-        artifact=artifact,
     )
 
     assert report1["business_id"] == report2["business_id"]
@@ -147,3 +122,86 @@ def test_run_full_analysis_reuses_existing_business_across_runs():
 
     history = get_run_history(report2["business_id"], session)
     assert len(history) == 2
+
+
+def test_run_full_analysis_scopes_businesses_by_user_and_does_not_collide():
+    Session = make_session_factory("sqlite:///:memory:")
+    session = Session()
+    pools = {"electronics": []}
+
+    report_user_1 = run_full_analysis(
+        business_name="Acme Cams", sector="electronics", url="https://acme.test",
+        description="desc", keywords=[], queries=["best dashcam"],
+        session=session, pools=pools, fetch_fn=_fake_fetch, generate_fn=_fake_generate,
+        zeroshot_classifier=_FakeClassifier(), semantic_model=_FakeSemanticModel(),
+        user_id=1,
+    )
+    report_user_2 = run_full_analysis(
+        business_name="Acme Cams", sector="electronics", url="https://acme.test",
+        description="desc", keywords=[], queries=["best dashcam"],
+        session=session, pools=pools, fetch_fn=_fake_fetch, generate_fn=_fake_generate,
+        zeroshot_classifier=_FakeClassifier(), semantic_model=_FakeSemanticModel(),
+        user_id=2,
+    )
+
+    assert report_user_1["business_id"] != report_user_2["business_id"]
+
+
+def test_run_full_analysis_uses_business_id_directly_when_given():
+    Session = make_session_factory("sqlite:///:memory:")
+    session = Session()
+    pools = {"electronics": []}
+
+    from pipeline.business_repo import save_business
+
+    business = save_business(
+        user_id=1, name="Acme Cams", sector="electronics", url="https://acme.test",
+        description="desc", keywords=["dashcam"], queries=["best dashcam"], session=session,
+    )
+
+    report = run_full_analysis(
+        business_name="Acme Cams", sector="electronics", url="https://acme.test",
+        description="desc", keywords=["dashcam"], queries=["best dashcam"],
+        session=session, pools=pools, fetch_fn=_fake_fetch, generate_fn=_fake_generate,
+        zeroshot_classifier=_FakeClassifier(), semantic_model=_FakeSemanticModel(),
+        business_id=business.id, user_id=1,
+    )
+
+    assert report["business_id"] == business.id
+
+
+def test_run_full_analysis_uses_custom_competitors_instead_of_the_sector_pool():
+    Session = make_session_factory("sqlite:///:memory:")
+    session = Session()
+    # A pool competitor that should NOT appear once custom_competitors is given.
+    pools = {"electronics": [{"name": "Pool Rival", "url": "https://poolrival.test", "keywords": []}]}
+    custom = [{"name": "My Chosen Rival", "url": "https://chosenrival.test"}]
+
+    report = run_full_analysis(
+        business_name="Acme Cams", sector="electronics", url="https://acme.test",
+        description="desc", keywords=["dashcam"], queries=["best dashcam"],
+        session=session, pools=pools, fetch_fn=_fake_fetch, generate_fn=_fake_generate,
+        zeroshot_classifier=_FakeClassifier(), semantic_model=_FakeSemanticModel(),
+        custom_competitors=custom,
+    )
+
+    competitor_names = [c["name"] for c in report["competitor_analysis"]]
+    assert "My Chosen Rival" in competitor_names
+    assert "Pool Rival" not in competitor_names
+
+
+def test_run_full_analysis_falls_back_to_sector_pool_when_no_custom_competitors_given():
+    Session = make_session_factory("sqlite:///:memory:")
+    session = Session()
+    pools = {"electronics": [{"name": "Pool Rival", "url": "https://poolrival.test", "keywords": []}]}
+
+    report = run_full_analysis(
+        business_name="Acme Cams", sector="electronics", url="https://acme.test",
+        description="desc", keywords=["dashcam"], queries=["best dashcam"],
+        session=session, pools=pools, fetch_fn=_fake_fetch, generate_fn=_fake_generate,
+        zeroshot_classifier=_FakeClassifier(), semantic_model=_FakeSemanticModel(),
+        custom_competitors=None,
+    )
+
+    competitor_names = [c["name"] for c in report["competitor_analysis"]]
+    assert "Pool Rival" in competitor_names

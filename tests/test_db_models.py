@@ -19,6 +19,18 @@ def test_business_cascade_delete_removes_competitors():
     assert session.query(Competitor).count() == 0
 
 
+def test_business_custom_competitors_defaults_to_empty_string():
+    Session = make_session_factory("sqlite:///:memory:")
+    session = Session()
+
+    business = Business(name="Acme Cams", sector="electronics", url="https://acme.example")
+    session.add(business)
+    session.commit()
+
+    stored = session.query(Business).filter_by(name="Acme Cams").one()
+    assert stored.custom_competitors == ""
+
+
 def test_run_stores_report_json():
     Session = make_session_factory("sqlite:///:memory:")
     session = Session()

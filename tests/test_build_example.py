@@ -38,7 +38,10 @@ def test_build_labeled_example_returns_positive_label_when_mentioned():
     assert result["label"] == 1
     assert result["business_name"] == "Acme Cams"
     assert result["query"] == "best dashcam"
-    assert len(result["feature_vector"]) == 13
+    # One value per pipeline.assemble.MODEL_FEATURE_NAMES — the same five
+    # [0, 1] sub-component scores the live GEO Score formula weights, so the
+    # trained model's learned weights are directly comparable to it.
+    assert len(result["feature_vector"]) == 5
 
 
 def test_build_labeled_example_returns_negative_label_when_not_mentioned():

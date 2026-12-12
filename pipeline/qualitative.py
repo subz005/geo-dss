@@ -1,6 +1,6 @@
 import logging
 
-from pipeline.gemini_client import generate_text
+from pipeline.gemini_client import QuotaExhaustedError, generate_text
 from pipeline.json_extract import extract_json
 from pipeline.feature_summary import build_feature_summary, SUMMARY_FEATURE_NAMES
 
@@ -24,16 +24,42 @@ def generate_qualitative_analysis(
         "exactly these keys:\n"
         '"visibility_explanation": a 2-3 sentence explanation of why this business '
         "has this GEO score, grounded in the feature analysis above.\n"
-        '"recommendations": a JSON array of 5 to 7 objects, each with "action" '
-        '(a specific, actionable recommendation) and "target_feature" (MUST be '
-        f"exactly one of these feature names: {valid_feature_names}).\n"
+        '"recommendations": a JSON array of 5 to 7 objects, each with "action" and '
+        '"target_feature". "action" must be a CONCRETE, SPECIFIC content change a '
+        "non-technical business owner could implement directly on their website "
+        "today — e.g. exact FAQ questions to add and answer, a specific topic, "
+        "product detail, or use-case to write a new paragraph about, a specific "
+        "type of statistic, credential, or certification to cite, or specific "
+        "keyword phrases to work naturally into existing sentences. Never phrase "
+        'it as a bare metric target (do NOT write something like "increase '
+        'keyword density to 1.5%" with no content instruction attached) — always '
+        "say WHAT to add or change, made specific to this business and its "
+        "industry, and justify it with the actual number from the feature "
+        'analysis above. For example: "Your page has no FAQ section '
+        '(faq_content: 0.10) — add a short FAQ answering the 3 questions this '
+        'business’s customers most likely ask, such as [specific, plausible '
+        'questions for THIS business], since AI assistants preferentially quote '
+        'FAQ-formatted answers." "target_feature" MUST be exactly one of these '
+        f"feature names: {valid_feature_names}.\n"
         '"content_suggestions": a JSON object with "rewritten_description" (a '
         'GEO-optimized rewrite of the business description), "blog_post_ideas" (a '
         'JSON array of 2-3 blog post title strings), and "faq_pairs" (a JSON array '
         'of 2-3 objects each with "question" and "answer").'
     )
 
-    response_text = generate_fn(prompt)
+    try:
+        response_text = generate_fn(prompt)
+    except QuotaExhaustedError:
+        # Degrade the same way a None response already does below, rather
+        # than letting this one platform's quota wall crash the whole
+        # analysis -- consistent with how stability sampling now treats it
+        # (pipeline.stability._sample_or_none).
+        logger.warning(
+            "Gemini quota exhausted while generating qualitative analysis for "
+            "%s; falling back to empty qualitative analysis.",
+            business_name,
+        )
+        response_text = None
     parsed = extract_json(response_text or "")
 
     if parsed is None or not isinstance(parsed, dict):

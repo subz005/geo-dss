@@ -24,16 +24,14 @@ DEFAULT_FEATURE_IMPROVEMENTS = {
 }
 
 
-def rank_recommendations_by_uplift(
-    recommendations: list[dict], features: dict, artifact: dict | None = None
-) -> list[dict]:
+def rank_recommendations_by_uplift(recommendations: list[dict], features: dict) -> list[dict]:
     """Rank recommendations by estimated GEO-score-point impact (0-100 scale).
 
-    Note: this "estimated_uplift" is in GEO-score points, NOT the same unit as
-    pipeline.explainability.explain_score's "contribution" (log-odds). Do not
-    compare the two numbers directly.
+    This "estimated_uplift" is in the same GEO-score-point unit as
+    pipeline.explainability.explain_score's "contribution" — both derive from
+    the same fixed-weight arithmetic formula in pipeline.scoring.
     """
-    base_score = rescore_with_overrides(features, {}, artifact=artifact)
+    base_score = rescore_with_overrides(features, {})
 
     ranked = []
     for rec in recommendations:
@@ -44,7 +42,7 @@ def rank_recommendations_by_uplift(
         else:
             current_value = features.get(target_feature, 0.0)
             override = {target_feature: improve_fn(current_value)}
-            new_score = rescore_with_overrides(features, override, artifact=artifact)
+            new_score = rescore_with_overrides(features, override)
             estimated_uplift = new_score - base_score
 
         ranked.append({**rec, "estimated_uplift": estimated_uplift})

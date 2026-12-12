@@ -5,11 +5,18 @@ from pipeline.rescore import rescore_with_overrides
 
 
 def render_simulator_page(session):
-    st.header("What-If Simulator")
+    st.caption(
+        "Try out content changes before you make them — see how they'd move your GEO Score, "
+        "based on the most recent analysis run for this business."
+    )
 
+    business_input = st.session_state.get("business_input")
     report = st.session_state.get("last_report")
-    if report is None:
-        st.info("Run an analysis first to use the simulator.")
+    if report is None or (
+        business_input is not None
+        and report.get("business_id") != business_input.get("business_id")
+    ):
+        st.info("Run an analysis in the Run Analysis tab first to use the simulator.")
         return
 
     features = report.get("features")
@@ -17,14 +24,20 @@ def render_simulator_page(session):
         st.warning("Feature data not available for this run. Please re-run the analysis.")
         return
 
-    st.write("Adjust hypothetical values below and see the GEO Score update instantly.")
+    st.subheader(f"Simulating for: {report.get('business_name', 'your business')}")
 
-    word_count = st.slider("Word count", 0, 2000, int(features.get("word_count", 0)))
+    word_count = st.slider(
+        "Word count", 0, 2000, int(features.get("word_count", 0)),
+        help="Total words of readable content on your page.",
+    )
     faq_content = st.slider(
-        "FAQ content confidence", 0.0, 1.0, float(features.get("faq_content", 0.0))
+        "FAQ content confidence", 0.0, 1.0, float(features.get("faq_content", 0.0)),
+        help="How clearly your page reads as FAQ-style question-and-answer content — "
+        "AI assistants favor this format.",
     )
     keyword_coverage = st.slider(
-        "Keyword coverage", 0.0, 1.0, float(features.get("keyword_coverage", 0.0))
+        "Keyword coverage", 0.0, 1.0, float(features.get("keyword_coverage", 0.0)),
+        help="The share of your target keywords that actually appear on your page.",
     )
 
     overrides = {
@@ -34,8 +47,17 @@ def render_simulator_page(session):
     }
 
     new_score = rescore_with_overrides(features, overrides)
-    st.metric(
-        "Simulated GEO Score",
-        f"{new_score:.1f} / 100",
-        delta=f"{new_score - report['geo_score']:.1f}",
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.metric("Current GEO Score", f"{report['geo_score']:.1f} / 100")
+    with col2:
+        st.metric(
+            "Simulated GEO Score",
+            f"{new_score:.1f} / 100",
+            delta=f"{new_score - report['geo_score']:.1f}",
+        )
+    st.caption(
+        "This is a what-if estimate using the same scoring formula as your GEO Score — it "
+        "doesn't change your saved analysis or re-scrape your site."
     )

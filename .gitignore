@@ -7,3 +7,4 @@ models/*.joblib
 models/*.json
 data/training_dataset.csv
 .env
+.nltk_data/

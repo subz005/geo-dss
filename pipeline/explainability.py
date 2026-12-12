@@ -1,57 +1,83 @@
 # pipeline/explainability.py
-import numpy as np
+"""Decompose the GEO score into its five weighted sub-component contributions.
+
+Because pipeline.scoring.compute_geo_score is a plain weighted sum with fixed,
+known weights, the decomposition is exact arithmetic — no post-hoc
+interpretability method (e.g. SHAP) is needed: summing every row's
+"contribution" reproduces the GEO score exactly.
+"""
+from pipeline.scoring import WEIGHTS, score_components
+
+COMPONENT_LABELS = {
+    "content_volume": "Content Volume",
+    "keyword_coverage": "Keyword Coverage",
+    "keyword_density": "Keyword Density",
+    "content_structure": "Content Structure",
+    "competitive_edge": "Competitive Edge",
+}
+
+CATEGORY_MEANINGS = {
+    "Excellent": (
+        "AI assistants are very likely to recommend your business when customers "
+        "ask relevant questions. Focus on maintaining this position as competitors "
+        "catch up."
+    ),
+    "Good": (
+        "AI assistants recommend your business fairly often, but there is a real "
+        "gap versus the top performers in your space."
+    ),
+    "Average": (
+        "Your business shows up in AI recommendations inconsistently. Customers "
+        "using AI assistants may not reliably find you over competitors."
+    ),
+    "Below Average": (
+        "AI assistants are unlikely to recommend your business over competitors "
+        "in most cases. This represents a meaningful lost-visibility risk."
+    ),
+    "Poor": (
+        "AI assistants are very unlikely to recommend your business right now. "
+        "Customers researching via AI assistants will most likely be directed to "
+        "competitors instead."
+    ),
+}
 
 
-def explain_score(
-    feature_vector: np.ndarray,
-    feature_names: list[str] | None = None,
-    artifact: dict | None = None,
-) -> list[dict]:
-    from pipeline.scoring import load_model_artifact
+def explain_score(features: dict) -> list[dict]:
+    components = score_components(features)
 
-    artifact = artifact if artifact is not None else load_model_artifact()
-    feature_names = feature_names if feature_names is not None else artifact["feature_names"]
-
-    if len(feature_names) != len(feature_vector):
-        raise ValueError(
-            f"feature_names length ({len(feature_names)}) does not match "
-            f"feature_vector length ({len(feature_vector)})"
-        )
-
-    model = artifact["model"]
-    scaler = model[0]
-    classifier = model[-1]
-
-    standardized_vector = scaler.transform(np.asarray(feature_vector, dtype=float).reshape(1, -1))[0]
-    coefficients = classifier.coef_[0]
-    intercept = float(classifier.intercept_[0])
-
-    contributions = []
-    for name, coef, value, standardized_value in zip(
-        feature_names, coefficients, feature_vector, standardized_vector
-    ):
-        contributions.append(
+    rows = []
+    for name, weight in WEIGHTS.items():
+        component_score = components[name]
+        rows.append(
             {
                 "feature": name,
-                "value": float(value),
-                "coefficient": float(coef),
-                # Contribution is in log-odds units (coefficient x standardized
-                # feature value), not GEO-score points. It reconciles with the
-                # model's logit via: baseline["contribution"] + sum of these
-                # contributions == model's decision_function output. Do not
-                # compare this number directly to estimated_uplift (pipeline.uplift),
-                # which is in 0-100 GEO-score points.
-                "contribution": float(coef * standardized_value),
+                "label": COMPONENT_LABELS[name],
+                "component_score": component_score,
+                "weight": weight,
+                # GEO-score points contributed by this component: component_score * weight.
+                # Summing every row's contribution reproduces compute_geo_score exactly.
+                "contribution": component_score * weight,
             }
         )
 
-    contributions.sort(key=lambda c: abs(c["contribution"]), reverse=True)
+    rows.sort(key=lambda r: r["contribution"], reverse=True)
+    return rows
 
-    baseline = {
-        "feature": "baseline",
-        "value": None,
-        "coefficient": None,
-        "contribution": intercept,
-    }
 
-    return [baseline] + contributions
+def describe_score_meaning(category: str, component_rows: list[dict]) -> str:
+    """Plain-language explanation of what the GEO Score means for the business,
+    combining the category's general meaning with the specific strongest/
+    weakest scoring components from explain_score's output."""
+    general = CATEGORY_MEANINGS.get(category, "")
+    if not component_rows:
+        return general
+
+    weakest = min(component_rows, key=lambda r: r["component_score"])
+    strongest = max(component_rows, key=lambda r: r["component_score"])
+    detail = (
+        f" Your biggest opportunity is {weakest['label']} "
+        f"(currently {weakest['component_score']:.0%} of its potential), while "
+        f"{strongest['label']} is your current strength "
+        f"({strongest['component_score']:.0%})."
+    )
+    return general + detail

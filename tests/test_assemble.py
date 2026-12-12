@@ -1,6 +1,6 @@
 import numpy as np
 
-from pipeline.assemble import MODEL_FEATURE_NAMES, build_feature_vector, to_model_vector
+from pipeline.assemble import build_feature_vector
 
 
 class _FakeClassifier:
@@ -33,9 +33,12 @@ def test_build_feature_vector_contains_all_expected_keys():
         "topical_fit_score", "keyword_relevance",
         "statistical_evidence", "authority_citation", "faq_content",
         "query_content_alignment", "per_query_best_match",
+        "competitor_word_count_ratio", "competitor_keyword_density_ratio",
     }
     assert expected_keys.issubset(result.keys())
     assert 0.0 <= result["topical_fit_score"] <= 1.0
+    assert 0.0 <= result["competitor_word_count_ratio"] <= 1.0
+    assert 0.0 <= result["competitor_keyword_density_ratio"] <= 1.0
 
 
 def test_build_feature_vector_handles_none_business_text():
@@ -76,21 +79,55 @@ def test_build_feature_vector_handles_empty_stopword_only_corpus():
     assert result["keyword_relevance"] == {"dashcam": 0.0}
 
 
-def test_to_model_vector_returns_fixed_order_array():
-    business_text = "We sell affordable dashcams with great night vision."
-    competitor_texts = ["Rival dashcams with average night vision quality."]
+def test_competitor_ratio_is_neutral_when_no_competitors_scraped():
+    result = build_feature_vector(
+        business_text="We sell affordable dashcams with great warranty coverage.",
+        competitor_texts=[],
+        keywords=["dashcam"],
+        queries=["best dashcam"],
+        zeroshot_classifier=_FakeClassifier(),
+        semantic_model=_FakeSemanticModel(),
+    )
+    assert result["competitor_word_count_ratio"] == 0.5
+    assert result["competitor_keyword_density_ratio"] == 0.5
 
-    features = build_feature_vector(
-        business_text=business_text,
-        competitor_texts=competitor_texts,
+
+def test_competitor_ratio_rewards_outperforming_competitor_average():
+    result = build_feature_vector(
+        business_text="dashcam " * 200,
+        competitor_texts=["dashcam " * 20, "dashcam " * 20],
+        keywords=["dashcam"],
+        queries=["best dashcam"],
+        zeroshot_classifier=_FakeClassifier(),
+        semantic_model=_FakeSemanticModel(),
+    )
+    assert result["competitor_word_count_ratio"] == 1.0
+
+
+def test_competitor_details_pairs_surviving_names_with_their_features():
+    result = build_feature_vector(
+        business_text="We sell affordable dashcams.",
+        competitor_texts=[None, "Rival dashcams with average quality and warranty."],
+        keywords=["dashcam"],
+        queries=["best dashcam"],
+        zeroshot_classifier=_FakeClassifier(),
+        semantic_model=_FakeSemanticModel(),
+        competitor_names=["Failed Scrape Co", "Rival Cams"],
+    )
+
+    assert len(result["competitor_details"]) == 1
+    assert result["competitor_details"][0]["name"] == "Rival Cams"
+    assert result["competitor_details"][0]["word_count"] > 0
+
+
+def test_competitor_details_empty_when_no_names_given():
+    result = build_feature_vector(
+        business_text="We sell affordable dashcams.",
+        competitor_texts=["Rival dashcams with average quality."],
         keywords=["dashcam"],
         queries=["best dashcam"],
         zeroshot_classifier=_FakeClassifier(),
         semantic_model=_FakeSemanticModel(),
     )
 
-    vector = to_model_vector(features)
-
-    assert vector.shape == (len(MODEL_FEATURE_NAMES),)
-    assert vector[0] == features["word_count"]
-    assert vector[-1] == features["query_content_alignment"]
+    assert result["competitor_details"][0]["name"] is None
