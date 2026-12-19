@@ -40,9 +40,8 @@ def _one_line(raw_html: str) -> str:
 
 
 @st.cache_resource
-def get_session():
-    Session = make_session_factory()
-    return Session()
+def get_session_factory():
+    return make_session_factory()
 
 
 def _render_delete_business(business: Business, session) -> None:
@@ -151,6 +150,13 @@ def render_workspace(session, user_id: int, business_id: int) -> None:
 
 
 def main():
+    # One database session per page load. Sharing one between visitors would
+    # mix their transactions, and one failed save would break it for everyone.
+    with get_session_factory()() as session:
+        render_app(session)
+
+
+def render_app(session) -> None:
     # Written unconditionally, even on the (sidebar-less) auth gate, so the
     # sidebar's own layout is established from the very first render rather
     # than only appearing once a business page first uses it. It's hidden via
@@ -163,7 +169,6 @@ def main():
     )
 
     inject_theme_css()
-    session = get_session()
 
     if "user_id" not in st.session_state:
         render_auth_gate(session)
