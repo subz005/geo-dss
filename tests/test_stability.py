@@ -188,3 +188,11 @@ def test_multi_platform_total_sample_count_does_not_grow_with_more_platforms():
 
     # 3 total samples distributed across 3 platforms, not 3 samples EACH.
     assert sum(call_counts.values()) == 3
+
+
+def test_failed_samples_are_not_described_as_answers():
+    from pipeline.stability import describe_mentions
+
+    assert describe_mentions({"mention_count": 1, "sample_count": 3, "failed_sample_count": 1}) == "1 / 2 answers"
+    assert describe_mentions({"mention_count": 0, "sample_count": 3, "failed_sample_count": 3}) == "No AI answer"
+    assert describe_mentions({"mention_count": 2, "sample_count": 3}) == "2 / 3 answers"

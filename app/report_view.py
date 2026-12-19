@@ -4,6 +4,7 @@ import uuid
 
 import streamlit as st
 
+from pipeline.stability import describe_mentions
 from reports.pdf_report import generate_pdf_report
 
 # Brighter than reports/pdf_report.py's CATEGORY_COLORS, which stays on a
@@ -217,10 +218,7 @@ def _render_per_query_analysis(report: dict) -> None:
             col1, col2 = st.columns([1, 2])
             with col1:
                 if stability is not None:
-                    st.metric(
-                        "AI Mentioned You",
-                        f"{stability['mention_count']} / {stability['sample_count']} samples",
-                    )
+                    st.metric("AI Mentioned You", describe_mentions(stability))
                 if match is not None:
                     similarity = match.get("similarity", 0.0)
                     label, color = _semantic_alignment_label(similarity)

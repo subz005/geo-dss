@@ -19,6 +19,8 @@ from reportlab.platypus import (
 from reportlab.graphics.charts.barcharts import VerticalBarChart
 from reportlab.graphics.shapes import Drawing
 
+from pipeline.stability import describe_mentions
+
 # --- Brand palette -------------------------------------------------------
 # Mirrors app/theme.py's --geo-ink / --geo-accent / --geo-light-band so a
 # downloaded PDF reads as the same product as the live dashboard.
@@ -357,11 +359,9 @@ def _per_query_table(per_query_best_match: dict, stability_by_query: dict, style
         stability = stability_by_query.get(query) or {}
         similarity = match.get("similarity")
         sentence = match.get("sentence")
-        sample_count = stability.get("sample_count")
-        mention_count = stability.get("mention_count")
 
         alignment_text = f"{similarity:.0%}" if similarity is not None else "—"
-        mention_text = f"{mention_count} / {sample_count}" if sample_count is not None else "—"
+        mention_text = describe_mentions(stability) if stability else "—"
 
         data.append(
             [

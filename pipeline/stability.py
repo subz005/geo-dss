@@ -61,6 +61,12 @@ def _summarize_samples(
     }
 
 
+def describe_mentions(result: dict) -> str:
+    """A failed sample says nothing about the business, so it is left out of the count."""
+    answered = result["sample_count"] - result.get("failed_sample_count", 0)
+    return f"{result['mention_count']} / {answered} answers" if answered else "No AI answer"
+
+
 async def _run_stability_check_async(
     query: str,
     business_name: str,
