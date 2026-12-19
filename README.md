@@ -85,6 +85,8 @@ streamlit run app/main.py
 
 Open http://localhost:8501, create an account, add your business, and run an analysis. The SQLite database (`geo_dss.db`) is created automatically on first run. The first analysis downloads the transformer models, which takes a few minutes.
 
+If the business's own page can't be read, the app says so and saves nothing. Scraped pages are kept for one day, then fetched again. Addresses on a private network are refused.
+
 ## Project structure
 
 ```
