@@ -16,6 +16,10 @@ from pipeline.stability import run_stability_checks_multi_platform_async
 from pipeline.uplift import rank_recommendations_by_uplift
 
 
+class SiteUnreachableError(Exception):
+    """The business's own page could not be read, so any score would be made up."""
+
+
 def run_full_analysis(
     business_name: str,
     sector: str,
@@ -49,6 +53,9 @@ def run_full_analysis(
         primary_platform_name = "custom"
     if platforms is None:
         platforms = get_available_platforms() if using_default_platform else [("default", generate_fn)]
+    # With no API key at all, the score is still computed and every AI sample
+    # is reported as failed.
+    platforms = platforms or [(primary_platform_name, generate_fn)]
 
     # A business-specified competitor set (Business Setup) takes precedence
     # over the curated sector pool — a user who names their own competitors
@@ -57,6 +64,11 @@ def run_full_analysis(
     competitor_names = [c["name"] for c in competitors]
 
     business_text = fetch_fn(url, session=session)
+    if not business_text:
+        raise SiteUnreachableError(
+            f"{url} could not be read, so nothing was scored or saved. Check the address. "
+            "Some websites also block automated visitors."
+        )
     competitor_texts = [fetch_fn(c["url"], session=session) for c in competitors]
 
     features = build_feature_vector(

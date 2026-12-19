@@ -1,9 +1,10 @@
 # tests/test_run_analysis.py
 import numpy as np
+import pytest
 
 from db.models import Business, Run
 from db.session import make_session_factory
-from pipeline.run_analysis import run_full_analysis
+from pipeline.run_analysis import SiteUnreachableError, run_full_analysis
 
 
 class _FakeClassifier:
@@ -205,3 +206,27 @@ def test_run_full_analysis_falls_back_to_sector_pool_when_no_custom_competitors_
 
     competitor_names = [c["name"] for c in report["competitor_analysis"]]
     assert "Pool Rival" in competitor_names
+
+
+def _run(session, **options):
+    return run_full_analysis(
+        business_name="Acme Cams", sector="electronics", url="https://acme.test", description="",
+        keywords=[], queries=["best dashcam"], session=session, pools={"electronics": []},
+        zeroshot_classifier=_FakeClassifier(), semantic_model=_FakeSemanticModel(), **options,
+    )
+
+
+def test_an_unreachable_site_is_reported_instead_of_scored():
+    session = make_session_factory("sqlite:///:memory:")()
+    with pytest.raises(SiteUnreachableError, match="https://acme.test"):
+        _run(session, fetch_fn=lambda url, session=None: None, generate_fn=_fake_generate)
+    assert session.query(Run).count() == 0
+
+
+def test_without_any_api_key_the_score_still_works(monkeypatch):
+    for platform in ("GEMINI", "OPENAI", "ANTHROPIC", "PERPLEXITY", "GROQ"):
+        monkeypatch.setenv(f"{platform}_API_KEY", "")
+    report = _run(make_session_factory("sqlite:///:memory:")(), fetch_fn=_fake_fetch)
+    assert report["geo_score"] > 0
+    stability = report["stability_results"][0]
+    assert stability["failed_sample_count"] == stability["sample_count"]
