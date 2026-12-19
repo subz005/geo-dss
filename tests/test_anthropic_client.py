@@ -3,14 +3,21 @@ from unittest.mock import patch
 from pipeline.anthropic_client import generate_text, MAX_RETRIES
 
 
+class _FakeThinkingBlock:
+    type = "thinking"
+    thinking = ""
+
+
 class _FakeContentBlock:
+    type = "text"
+
     def __init__(self, text):
         self.text = text
 
 
 class _FakeResponse:
     def __init__(self, text):
-        self.content = [_FakeContentBlock(text)]
+        self.content = [_FakeThinkingBlock(), _FakeContentBlock(text)]
 
 
 class _FailNTimesClient:

@@ -48,13 +48,13 @@ class _GenAIClientAdapter:
 def _get_client():
     from google import genai
 
-    try:
-        api_key = os.environ["GEMINI_API_KEY"]
-    except KeyError as exc:
+    # A copied .env.example leaves unused keys blank, so blank counts as missing.
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
         raise RuntimeError(
             "GEMINI_API_KEY environment variable is not set. Set it before "
             "calling generate_text() without an injected client."
-        ) from exc
+        )
 
     real_client = genai.Client(api_key=api_key)
     return _GenAIClientAdapter(real_client, GEMINI_MODEL_NAME)

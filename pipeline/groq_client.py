@@ -47,13 +47,13 @@ class _GroqClientAdapter:
 def _get_client():
     from openai import OpenAI
 
-    try:
-        api_key = os.environ["GROQ_API_KEY"]
-    except KeyError as exc:
+    # A copied .env.example leaves unused keys blank, so blank counts as missing.
+    api_key = os.environ.get("GROQ_API_KEY")
+    if not api_key:
         raise RuntimeError(
             "GROQ_API_KEY environment variable is not set. Set it before "
             "calling generate_text() without an injected client."
-        ) from exc
+        )
 
     real_client = OpenAI(api_key=api_key, base_url=GROQ_BASE_URL)
     return _GroqClientAdapter(real_client, GROQ_MODEL_NAME)

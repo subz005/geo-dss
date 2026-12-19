@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 # Verify this against https://platform.openai.com/docs/models before any live
 # demo — model availability/naming changes over time.
-OPENAI_MODEL_NAME = "gpt-4o"
+OPENAI_MODEL_NAME = "gpt-6-luna"
 MAX_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 2
 
@@ -34,13 +34,13 @@ class _OpenAIClientAdapter:
 def _get_client():
     from openai import OpenAI
 
-    try:
-        api_key = os.environ["OPENAI_API_KEY"]
-    except KeyError as exc:
+    # A copied .env.example leaves unused keys blank, so blank counts as missing.
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
         raise RuntimeError(
             "OPENAI_API_KEY environment variable is not set. Set it before "
             "calling generate_text() without an injected client."
-        ) from exc
+        )
 
     real_client = OpenAI(api_key=api_key)
     return _OpenAIClientAdapter(real_client, OPENAI_MODEL_NAME)

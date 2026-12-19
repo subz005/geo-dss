@@ -13,8 +13,8 @@ logger = logging.getLogger(__name__)
 
 # Verify this against https://docs.anthropic.com/en/docs/about-claude/models
 # before any live demo — model availability/naming changes over time.
-CLAUDE_MODEL_NAME = "claude-3-5-sonnet-20241022"
-CLAUDE_MAX_TOKENS = 1024
+CLAUDE_MODEL_NAME = "claude-sonnet-5-5"
+CLAUDE_MAX_TOKENS = 8192  # includes the model's thinking, which comes before the answer
 MAX_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 2
 
@@ -37,13 +37,13 @@ class _AnthropicClientAdapter:
 def _get_client():
     from anthropic import Anthropic
 
-    try:
-        api_key = os.environ["ANTHROPIC_API_KEY"]
-    except KeyError as exc:
+    # A copied .env.example leaves unused keys blank, so blank counts as missing.
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    if not api_key:
         raise RuntimeError(
             "ANTHROPIC_API_KEY environment variable is not set. Set it before "
             "calling generate_text() without an injected client."
-        ) from exc
+        )
 
     real_client = Anthropic(api_key=api_key)
     return _AnthropicClientAdapter(real_client, CLAUDE_MODEL_NAME, CLAUDE_MAX_TOKENS)
@@ -67,7 +67,8 @@ def generate_text(prompt: str, client=None) -> str | None:
     for attempt in range(MAX_RETRIES):
         try:
             response = client.generate_content(prompt)
-            return response.content[0].text
+            text = "".join(block.text for block in response.content if block.type == "text")
+            return text or None
         except Exception as exc:
             if attempt < MAX_RETRIES - 1:
                 logger.warning(

@@ -37,13 +37,13 @@ class _PerplexityClientAdapter:
 def _get_client():
     from openai import OpenAI
 
-    try:
-        api_key = os.environ["PERPLEXITY_API_KEY"]
-    except KeyError as exc:
+    # A copied .env.example leaves unused keys blank, so blank counts as missing.
+    api_key = os.environ.get("PERPLEXITY_API_KEY")
+    if not api_key:
         raise RuntimeError(
             "PERPLEXITY_API_KEY environment variable is not set. Set it before "
             "calling generate_text() without an injected client."
-        ) from exc
+        )
 
     real_client = OpenAI(api_key=api_key, base_url=PERPLEXITY_BASE_URL)
     return _PerplexityClientAdapter(real_client, PERPLEXITY_MODEL_NAME)
