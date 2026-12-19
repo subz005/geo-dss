@@ -1,13 +1,25 @@
+from datetime import timedelta
 from unittest.mock import patch, Mock
 
+import pytest
 import requests
 
-from pipeline.scraping import fetch_page, MAX_CONTENT_CHARS
+from db.models import ScrapedPageCache
+from pipeline.scraping import fetch_page, CACHE_LIFETIME, MAX_CONTENT_CHARS
 from db.session import make_session_factory
 
 
-def _mock_response(html: str) -> Mock:
-    mock = Mock()
+@pytest.fixture(autouse=True)
+def _public_internet(monkeypatch):
+    """Every host is public, except names that contain "internal"."""
+    def lookup(host, port):
+        return [(2, 1, 6, "", ("192.168.1.1" if "internal" in host else "93.184.216.34", 0))]
+
+    monkeypatch.setattr("pipeline.scraping.socket.getaddrinfo", lookup)
+
+
+def _mock_response(html: str, location: str | None = None) -> Mock:
+    mock = Mock(is_redirect=location is not None, headers={"location": location})
     mock.text = html
     mock.raise_for_status = Mock()
     return mock
@@ -116,3 +128,44 @@ def test_fetch_page_does_not_cache_an_empty_scrape():
         second = fetch_page("https://example.test/retry-me", session=session)
     assert second is not None
     assert "Real content" in second
+
+
+def test_fetch_page_reads_a_page_again_once_its_cache_entry_expires():
+    session = make_session_factory("sqlite:///:memory:")()
+    url = "https://example.test/improved"
+
+    def fetch(html):
+        with patch("pipeline.scraping.requests.get", return_value=_mock_response(html)):
+            return fetch_page(url, session=session)
+
+    assert fetch("<p>Before.</p>") == "Before."
+    assert fetch("<p>After.</p>") == "Before."
+    entry = session.query(ScrapedPageCache).one()
+    entry.fetched_at -= CACHE_LIFETIME + timedelta(minutes=1)
+    session.commit()
+    assert fetch("<p>After.</p>") == "After."
+    assert fetch("<p>Later.</p>") == "After."
+
+
+def test_fetch_page_never_reads_private_addresses():
+    with patch("pipeline.scraping.requests.get") as get:
+        assert fetch_page("http://internal.test/admin") is None
+    get.assert_not_called()
+
+
+def test_fetch_page_follows_redirects_but_not_to_private_addresses():
+    page = _mock_response("<p>Moved here.</p>")
+    with patch("pipeline.scraping.requests.get", side_effect=[_mock_response("", "/new"), page]) as get:
+        assert fetch_page("https://example.test/old") == "Moved here."
+    assert get.call_args[0][0] == "https://example.test/new"
+
+    with patch(
+        "pipeline.scraping.requests.get", side_effect=[_mock_response("", "http://internal.test/"), page]
+    ) as get:
+        assert fetch_page("https://example.test/old") is None
+    assert get.call_count == 1
+
+
+def test_fetch_page_gives_up_on_endless_redirects():
+    with patch("pipeline.scraping.requests.get", return_value=_mock_response("", "/again")):
+        assert fetch_page("https://example.test/loop") is None

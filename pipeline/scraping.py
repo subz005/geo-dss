@@ -1,4 +1,8 @@
+import ipaddress
 import re
+import socket
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
@@ -13,6 +17,10 @@ USER_AGENT = (
 ACCEPT_LANGUAGE = "en-US,en;q=0.9"
 REQUEST_TIMEOUT_SECONDS = 12
 MAX_CONTENT_CHARS = 12000
+MAX_REDIRECTS = 5
+# Long enough that repeating a run is quick, short enough that a site the user
+# has just improved is read again the next day.
+CACHE_LIFETIME = timedelta(days=1)
 STRIP_TAGS = ["script", "style", "header", "footer", "nav", "aside"]
 
 
@@ -28,6 +36,34 @@ def _clean_html_to_text(html: str) -> str:
     return text[:MAX_CONTENT_CHARS]
 
 
+def _is_private(url: str) -> bool:
+    """True for addresses inside this computer or its network. Users type the
+    URLs, so without this check a hosted copy of the app could be used to read
+    pages that only its server can reach."""
+    try:
+        found = socket.getaddrinfo(urlsplit(url).hostname, None)
+    except (OSError, UnicodeError):
+        return False  # no such host: the request itself will fail
+    return any(not ipaddress.ip_address(entry[4][0].split("%")[0]).is_global for entry in found)
+
+
+def _get(url: str) -> requests.Response:
+    for _ in range(MAX_REDIRECTS + 1):
+        if _is_private(url):
+            raise requests.RequestException(f"{url} is a private address")
+        response = requests.get(
+            url,
+            headers={"User-Agent": USER_AGENT, "Accept-Language": ACCEPT_LANGUAGE},
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            allow_redirects=False,
+        )
+        if not response.is_redirect:
+            response.raise_for_status()
+            return response
+        url = urljoin(url, response.headers["location"])
+    raise requests.TooManyRedirects(url)
+
+
 def fetch_page(url: str, session: Session | None = None) -> str | None:
     # A URL typed without a scheme (e.g. "www.example.com" instead of
     # "https://www.example.com") makes requests.get() raise MissingSchema,
@@ -39,19 +75,15 @@ def fetch_page(url: str, session: Session | None = None) -> str | None:
     if not url.lower().startswith(("http://", "https://")):
         url = "https://" + url
 
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    cached = None
     if session is not None:
         cached = session.query(ScrapedPageCache).filter_by(url=url).first()
-        if cached is not None:
+        if cached is not None and now - cached.fetched_at < CACHE_LIFETIME:
             return cached.content
 
     try:
-        response = requests.get(
-            url,
-            headers={"User-Agent": USER_AGENT, "Accept-Language": ACCEPT_LANGUAGE},
-            timeout=REQUEST_TIMEOUT_SECONDS,
-        )
-        response.raise_for_status()
-        content = _clean_html_to_text(response.text)
+        content = _clean_html_to_text(_get(url).text)
     except requests.RequestException:
         return None
     except Exception:
@@ -65,9 +97,8 @@ def fetch_page(url: str, session: Session | None = None) -> str | None:
     # almost always a bot-protection challenge page (Incapsula, Akamai,
     # Cloudflare's "Enable JavaScript" interstitial) or a JS-only storefront
     # that never renders real content server-side. Treating it as a real
-    # result and caching it would permanently lock in that empty scrape for
-    # this URL, since the cache lookup above runs unconditionally before any
-    # network call — a transient block would never be retried. Degrading to
+    # result and caching it would lock in that empty scrape until the cache
+    # entry expires, so a transient block would not be retried. Degrading to
     # None here, the same as a network failure, means the caller (and
     # pipeline.assemble.build_feature_vector's `if text` filter) treats a
     # blocked competitor exactly like an unreachable one, and a later run
@@ -77,7 +108,10 @@ def fetch_page(url: str, session: Session | None = None) -> str | None:
 
     if session is not None:
         try:
-            session.add(ScrapedPageCache(url=url, content=content))
+            if cached is None:
+                session.add(ScrapedPageCache(url=url, content=content))
+            else:
+                cached.content, cached.fetched_at = content, now
             session.commit()
         except Exception:
             session.rollback()
