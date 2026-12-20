@@ -58,6 +58,7 @@ def render_new_business_form(session, user_id: int):
     if not submitted:
         return None
 
+    name, url = name.strip(), url.strip()
     if not name or not url:
         st.error("Business name and website URL are required.")
         return None
@@ -95,6 +96,7 @@ def render_edit_business_form(business, session):
     if not submitted:
         return None
 
+    name, url = name.strip(), url.strip()
     if not name or not url:
         st.error("Business name and website URL are required.")
         return None

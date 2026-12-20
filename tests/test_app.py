@@ -1,6 +1,6 @@
 """Drives the real Streamlit app from sign-up to a saved report, without network, models or API keys."""
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 import streamlit as st
@@ -46,8 +46,8 @@ def sign_up_with_a_business(app: AppTest) -> None:
 
 def test_from_sign_up_to_a_saved_report(app):
     sign_up_with_a_business(app)
-    page = Mock(text="<p>We roast coffee and serve cakes every day.</p>", is_redirect=False)
-    with patch("pipeline.scraping._get", return_value=page):
+    page = b"<p>" + b"We roast coffee and serve cakes every day. " * 270 + b"</p>"
+    with patch("pipeline.scraping._get", return_value=(page, None)):
         press(app, "Run Analysis")
     assert not app.error
     assert "No AI answer" in [m.value for m in app.metric]
@@ -57,6 +57,11 @@ def test_from_sign_up_to_a_saved_report(app):
     app.text_input(key="login_password").input("a long test password")
     press(app, "Log In")
     assert "Acme Cafe" in " ".join(m.value for m in app.markdown)
+
+    press(app, "Open →")
+    assert "Simulating for: Acme Cafe" in [s.value for s in app.subheader]
+    words = next(s for s in app.slider if s.label == "Word count")
+    assert words.max == words.value > 2000
 
 
 def test_an_unreachable_site_is_explained(app):

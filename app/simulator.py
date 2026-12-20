@@ -1,6 +1,7 @@
 # app/simulator.py
 import streamlit as st
 
+from pipeline.history import get_run_history, get_run_report
 from pipeline.rescore import rescore_with_overrides
 
 
@@ -11,11 +12,9 @@ def render_simulator_page(session):
     )
 
     business_input = st.session_state.get("business_input")
-    report = st.session_state.get("last_report")
-    if report is None or (
-        business_input is not None
-        and report.get("business_id") != business_input.get("business_id")
-    ):
+    history = get_run_history(business_input["business_id"], session) if business_input else []
+    report = get_run_report(history[0]["run_id"], session) if history else None
+    if report is None:
         st.info("Run an analysis in the Run Analysis tab first to use the simulator.")
         return
 
@@ -26,8 +25,9 @@ def render_simulator_page(session):
 
     st.subheader(f"Simulating for: {report.get('business_name', 'your business')}")
 
+    current_words = int(features.get("word_count", 0))
     word_count = st.slider(
-        "Word count", 0, 2000, int(features.get("word_count", 0)),
+        "Word count", 0, max(2000, current_words), current_words,
         help="Total words of readable content on your page.",
     )
     faq_content = st.slider(
