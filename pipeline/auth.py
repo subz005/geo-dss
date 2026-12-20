@@ -6,6 +6,8 @@ still doesn't hand out usable passwords."""
 import hashlib
 import secrets
 
+from sqlalchemy.exc import IntegrityError
+
 from db.models import User
 
 PBKDF2_ITERATIONS = 260_000
@@ -41,7 +43,11 @@ def sign_up(email: str, password: str, business_name: str, session) -> User:
     salt, password_hash = hash_password(password)
     user = User(email=email, business_name=business_name, salt=salt, password_hash=password_hash)
     session.add(user)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:  # the same email signed up a moment ago, after the check above
+        session.rollback()
+        raise ValueError("An account with this email already exists.") from None
     return user
 
 

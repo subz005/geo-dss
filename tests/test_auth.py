@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 
 from db.session import make_session_factory
@@ -90,3 +92,13 @@ def test_log_in_fails_with_wrong_password():
 def test_log_in_fails_for_unknown_email():
     session = _session()
     assert log_in("nobody@example.com", "supersecret1", session) is None
+
+
+def test_two_sign_ups_with_one_email_at_the_same_moment():
+    session = _session()
+    sign_up("owner@example.com", "a long password", "Acme", session)
+    with patch.object(session, "query") as query:  # the other sign-up is not visible yet
+        query.return_value.filter_by.return_value.first.return_value = None
+        with pytest.raises(ValueError, match="already exists"):
+            sign_up("owner@example.com", "a long password", "Acme", session)
+    assert log_in("owner@example.com", "a long password", session) is not None
