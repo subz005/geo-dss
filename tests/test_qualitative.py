@@ -1,3 +1,5 @@
+import json
+
 from pipeline.gemini_client import QuotaExhaustedError
 from pipeline.qualitative import generate_qualitative_analysis
 
@@ -118,3 +120,28 @@ def test_generate_qualitative_analysis_drops_recommendations_with_invalid_target
 
     assert len(result["recommendations"]) == 1
     assert result["recommendations"][0]["target_feature"] == "faq_content"
+
+
+def test_wrongly_shaped_answers_never_reach_the_report():
+    response = json.dumps({
+        "visibility_explanation": ["not", "text"],
+        "recommendations": [
+            {"action": {"do": "this"}, "target_feature": "word_count"},
+            {"action": "Add prices.", "target_feature": ["word_count"]},
+            {"action": "Add opening hours.", "target_feature": "word_count"},
+        ],
+        "content_suggestions": {
+            "rewritten_description": ["not", "text"],
+            "blog_post_ideas": "one idea",
+            "faq_pairs": [{"question": "Open late?", "answer": "Until ten."}, {"question": 1, "answer": 2}, "x"],
+        },
+    })
+    result = generate_qualitative_analysis("Acme", SAMPLE_FEATURES, 50.0, generate_fn=lambda prompt: response)
+
+    assert result["visibility_explanation"] is None
+    assert [r["action"] for r in result["recommendations"]] == ["Add opening hours."]
+    assert result["content_suggestions"] == {
+        "rewritten_description": None,
+        "blog_post_ideas": [],
+        "faq_pairs": [{"question": "Open late?", "answer": "Until ten."}],
+    }

@@ -7,6 +7,25 @@ from pipeline.feature_summary import build_feature_summary, SUMMARY_FEATURE_NAME
 logger = logging.getLogger(__name__)
 
 
+def _text(value) -> str | None:
+    """Models sometimes return a list or an object where text was asked for."""
+    return value.strip() or None if isinstance(value, str) else None
+
+
+def _clean_suggestions(value) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    ideas, pairs = value.get("blog_post_ideas"), value.get("faq_pairs")
+    return {
+        "rewritten_description": _text(value.get("rewritten_description")),
+        "blog_post_ideas": [idea for idea in ideas if _text(idea)] if isinstance(ideas, list) else [],
+        "faq_pairs": [
+            pair for pair in pairs
+            if isinstance(pair, dict) and _text(pair.get("question")) and _text(pair.get("answer"))
+        ] if isinstance(pairs, list) else [],
+    }
+
+
 def generate_qualitative_analysis(
     business_name: str,
     features: dict,
@@ -81,17 +100,14 @@ def generate_qualitative_analysis(
     valid_recommendations = [
         rec for rec in recommendations
         if isinstance(rec, dict)
-        and rec.get("action")
-        and rec.get("target_feature") in SUMMARY_FEATURE_NAMES
+        and _text(rec.get("action"))
+        and isinstance(rec.get("target_feature"), str)
+        and rec["target_feature"] in SUMMARY_FEATURE_NAMES
     ]
 
-    content_suggestions = parsed.get("content_suggestions")
-    if not isinstance(content_suggestions, dict):
-        content_suggestions = None
-
     return {
-        "visibility_explanation": parsed.get("visibility_explanation"),
+        "visibility_explanation": _text(parsed.get("visibility_explanation")),
         "recommendations": valid_recommendations,
-        "content_suggestions": content_suggestions,
+        "content_suggestions": _clean_suggestions(parsed.get("content_suggestions")),
         "raw_response": response_text,
     }
