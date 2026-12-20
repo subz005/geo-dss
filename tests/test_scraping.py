@@ -1,5 +1,6 @@
 from datetime import timedelta
-from unittest.mock import patch, Mock
+from io import BytesIO
+from unittest.mock import patch
 
 import pytest
 import requests
@@ -18,11 +19,14 @@ def _public_internet(monkeypatch):
     monkeypatch.setattr("pipeline.scraping.socket.getaddrinfo", lookup)
 
 
-def _mock_response(html: str, location: str | None = None) -> Mock:
-    mock = Mock(is_redirect=location is not None, headers={"location": location})
-    mock.text = html
-    mock.raise_for_status = Mock()
-    return mock
+def _mock_response(html: str | bytes, location: str | None = None, content_type: str = "text/html") -> requests.Response:
+    response = requests.Response()
+    response.status_code = 302 if location else 200
+    response.headers["content-type"] = content_type
+    if location:
+        response.headers["location"] = location
+    response.raw = BytesIO(html if isinstance(html, bytes) else html.encode())
+    return response
 
 
 def test_fetch_page_strips_nav_and_script_tags():
@@ -169,3 +173,35 @@ def test_fetch_page_follows_redirects_but_not_to_private_addresses():
 def test_fetch_page_gives_up_on_endless_redirects():
     with patch("pipeline.scraping.requests.get", return_value=_mock_response("", "/again")):
         assert fetch_page("https://example.test/loop") is None
+
+
+@pytest.mark.parametrize("page, content_type", [
+    ('<meta charset="utf-8"><p>Café 咖啡</p>'.encode(), "text/html"),
+    ("<p>Café 咖啡</p>".encode(), "text/html; charset=utf-8"),
+    ("<p>Café 咖啡</p>".encode("gb18030"), "text/html; charset=gb18030"),
+])
+def test_fetch_page_reads_accents_and_other_scripts(page, content_type):
+    with patch("pipeline.scraping.requests.get", return_value=_mock_response(page, content_type=content_type)):
+        assert fetch_page("https://example.test/cafe") == "Café 咖啡"
+
+
+def test_fetch_page_refuses_files_that_are_not_pages():
+    with patch(
+        "pipeline.scraping.requests.get",
+        return_value=_mock_response(b"%PDF-1.4 stream", content_type="application/pdf"),
+    ):
+        assert fetch_page("https://example.test/menu.pdf") is None
+
+
+def test_fetch_page_stops_downloading_a_huge_page(monkeypatch):
+    monkeypatch.setattr("pipeline.scraping.MAX_DOWNLOAD_BYTES", 10)
+    page = b"<p>" + b"a" * 65536 + b"END</p>"
+    with patch("pipeline.scraping.requests.get", return_value=_mock_response(page)):
+        with patch("pipeline.scraping._clean_html_to_text", side_effect=lambda body, charset: str(len(body))):
+            assert fetch_page("https://example.test/huge") == "65536"
+
+
+def test_fetch_page_ignores_spaces_around_the_address():
+    with patch("pipeline.scraping.requests.get", return_value=_mock_response("<p>Hi</p>")) as get:
+        fetch_page(" https://example.test ")
+    assert get.call_args[0][0] == "https://example.test"

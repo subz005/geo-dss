@@ -2,6 +2,7 @@ import ipaddress
 import re
 import socket
 from datetime import datetime, timedelta, timezone
+from email.message import Message
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -17,15 +18,18 @@ USER_AGENT = (
 ACCEPT_LANGUAGE = "en-US,en;q=0.9"
 REQUEST_TIMEOUT_SECONDS = 12
 MAX_CONTENT_CHARS = 12000
+MAX_DOWNLOAD_BYTES = 5_000_000
 MAX_REDIRECTS = 5
+PAGE_TYPES = {"text/html", "application/xhtml+xml", "text/plain"}
 # Long enough that repeating a run is quick, short enough that a site the user
 # has just improved is read again the next day.
 CACHE_LIFETIME = timedelta(days=1)
 STRIP_TAGS = ["script", "style", "header", "footer", "nav", "aside"]
 
 
-def _clean_html_to_text(html: str) -> str:
-    soup = BeautifulSoup(html, "html.parser")
+def _clean_html_to_text(html: bytes, charset: str | None = None) -> str:
+    # Given bytes, BeautifulSoup also finds a charset that is only declared inside the page.
+    soup = BeautifulSoup(html, "html.parser", from_encoding=charset)
     for tag_name in STRIP_TAGS:
         for tag in soup.find_all(tag_name):
             tag.decompose()
@@ -47,20 +51,32 @@ def _is_private(url: str) -> bool:
     return any(not ipaddress.ip_address(entry[4][0].split("%")[0]).is_global for entry in found)
 
 
-def _get(url: str) -> requests.Response:
+def _get(url: str) -> tuple[bytes, str | None]:
+    """The page's bytes and the charset its server declared, if any."""
     for _ in range(MAX_REDIRECTS + 1):
         if _is_private(url):
             raise requests.RequestException(f"{url} is a private address")
-        response = requests.get(
+        with requests.get(
             url,
             headers={"User-Agent": USER_AGENT, "Accept-Language": ACCEPT_LANGUAGE},
             timeout=REQUEST_TIMEOUT_SECONDS,
             allow_redirects=False,
-        )
-        if not response.is_redirect:
+            stream=True,
+        ) as response:
+            if response.is_redirect:
+                url = urljoin(url, response.headers["location"])
+                continue
             response.raise_for_status()
-            return response
-        url = urljoin(url, response.headers["location"])
+            content_type = Message()
+            content_type["content-type"] = response.headers.get("content-type", "text/html")
+            if content_type.get_content_type() not in PAGE_TYPES:
+                raise requests.RequestException(f"{url} is not a web page")
+            body = b""
+            for chunk in response.iter_content(65536):
+                body += chunk
+                if len(body) >= MAX_DOWNLOAD_BYTES:
+                    break
+            return body, content_type.get_content_charset()
     raise requests.TooManyRedirects(url)
 
 
@@ -72,6 +88,7 @@ def fetch_page(url: str, session: Session | None = None) -> str | None:
     # URL already saved from an earlier, unvalidated input (see
     # pipeline.business_repo.parse_custom_competitors) self-heals on its next
     # fetch rather than failing forever.
+    url = url.strip()
     if not url.lower().startswith(("http://", "https://")):
         url = "https://" + url
 
@@ -83,7 +100,7 @@ def fetch_page(url: str, session: Session | None = None) -> str | None:
             return cached.content
 
     try:
-        content = _clean_html_to_text(_get(url).text)
+        content = _clean_html_to_text(*_get(url))
     except requests.RequestException:
         return None
     except Exception:
